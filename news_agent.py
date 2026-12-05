@@ -53,10 +53,8 @@ EN_LABELS = {
     "all_btn": "All",
     "footer": "Automated 8:00 AM IST Broadsheet",
     "prepared_for": "Prepared for",
-    "search_placeholder": "Search headlines or sectors...",
     "quick_view": "Quick View",
     "open_article": "Open Original Article",
-    "no_results": "No matching headlines found.",
 }
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -480,24 +478,6 @@ def build_interactive_threejs_html(
     font-family: Arial, sans-serif;
     font-size: 12px;
   }}
-  .controls-right {{
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }}
-  .search-input {{
-    border: 1px solid var(--rule);
-    background: #fffdf9;
-    color: var(--ink);
-    padding: 6px 12px;
-    border-radius: 999px;
-    font-size: 12px;
-    width: 210px;
-    outline: none;
-    transition: border-color 0.2s ease;
-  }}
-  .search-input:focus {{ border-color: var(--accent); }}
   .filter-bar {{
     display: flex;
     gap: 6px;
@@ -677,13 +657,6 @@ def build_interactive_threejs_html(
     transform: translateY(0);
   }}
   .hidden {{ display: none !important; }}
-  .empty-state {{
-    text-align: center;
-    padding: 36px 16px;
-    color: var(--muted);
-    font-family: Arial, sans-serif;
-    font-size: 14px;
-  }}
   .modal-backdrop {{
     position: fixed;
     inset: 0;
@@ -747,7 +720,6 @@ def build_interactive_threejs_html(
   @media (max-width: 880px) {{
     .lead-story, .broadsheet-grid, .global-subgrid {{ grid-template-columns: 1fr; }}
     .col-india {{ border-right: none; padding-right: 0; }}
-    .search-input {{ width: 100%; }}
   }}
 </style>
 </head>
@@ -765,13 +737,10 @@ def build_interactive_threejs_html(
   <main class="paper-sheet">
     <div class="edition-bar">
       <div><strong>{html.escape(labels['edition'])}:</strong> {total} {html.escape(labels['stories'])} &bull; <strong>40% {html.escape(labels['india_short'])} ({len(india_stories)})</strong> / <strong>60% {html.escape(labels['global_short'])} ({len(global_stories)})</strong></div>
-      <div class="controls-right">
-        <input type="search" class="search-input" id="story-search" placeholder="{html.escape(labels['search_placeholder'])}" oninput="applyFilters()" />
-        <div class="filter-bar">
-          <button class="filter-btn active" onclick="filterRegion('all', this)">{html.escape(labels['all_btn'])} ({total})</button>
-          <button class="filter-btn" onclick="filterRegion('india', this)">{html.escape(labels['india_desk'])} 40% ({len(india_stories)})</button>
-          <button class="filter-btn" onclick="filterRegion('global', this)">{html.escape(labels['global_desk'])} 60% ({len(global_stories)})</button>
-        </div>
+      <div class="filter-bar">
+        <button class="filter-btn active" onclick="filterRegion('all', this)">{html.escape(labels['all_btn'])} ({total})</button>
+        <button class="filter-btn" onclick="filterRegion('india', this)">{html.escape(labels['india_desk'])} 40% ({len(india_stories)})</button>
+        <button class="filter-btn" onclick="filterRegion('global', this)">{html.escape(labels['global_desk'])} 60% ({len(global_stories)})</button>
       </div>
     </div>
 
@@ -797,7 +766,6 @@ def build_interactive_threejs_html(
         </div>
       </div>
     </section>
-    <div class="empty-state hidden" id="empty-state">{html.escape(labels['no_results'])}</div>
   </main>
 
   <div class="modal-backdrop" id="story-modal" onclick="if(event.target===this) closeStoryModal()">
@@ -818,7 +786,6 @@ def build_interactive_threejs_html(
   <script>
     let globePulse = 0;
     let targetTiltX = 0, targetTiltY = 0;
-    let currentRegion = 'all';
 
     // Interactive Three.js 3D Globe, Orbital Satellites & Dynamic Network
     (function() {{
@@ -952,48 +919,32 @@ def build_interactive_threejs_html(
     document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
 
     function filterRegion(region, btn) {{
-      currentRegion = region;
       document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       globePulse = 0.85;
       targetTiltY = region === 'india' ? -0.45 : region === 'global' ? 0.45 : 0;
-      applyFilters();
-    }}
 
-    function applyFilters() {{
-      const q = (document.getElementById('story-search').value || '').trim().toLowerCase();
       const colIndia = document.getElementById('col-india');
       const colGlobal = document.getElementById('col-global');
       const grid = document.getElementById('broadsheet-grid');
       const lead = document.getElementById('lead-story');
 
-      if (currentRegion === 'india') {{
+      if (region === 'india') {{
         colIndia.classList.remove('hidden');
         colGlobal.classList.add('hidden');
+        lead.classList.add('hidden');
         grid.style.gridTemplateColumns = '1fr';
-      }} else if (currentRegion === 'global') {{
+      }} else if (region === 'global') {{
         colIndia.classList.add('hidden');
         colGlobal.classList.remove('hidden');
+        lead.classList.remove('hidden');
         grid.style.gridTemplateColumns = '1fr';
       }} else {{
         colIndia.classList.remove('hidden');
         colGlobal.classList.remove('hidden');
+        lead.classList.remove('hidden');
         grid.style.gridTemplateColumns = window.innerWidth > 880 ? '40% 60%' : '1fr';
       }}
-
-      let visibleCount = 0;
-      document.querySelectorAll('.news-card').forEach(card => {{
-        const reg = card.getAttribute('data-region');
-        const regionOk = currentRegion === 'all' || reg === currentRegion;
-        const textOk = !q || card.innerText.toLowerCase().includes(q);
-        const show = regionOk && textOk;
-        card.classList.toggle('hidden', !show);
-        if (show) visibleCount++;
-      }});
-
-      const leadOk = !q || lead.innerText.toLowerCase().includes(q);
-      lead.classList.toggle('hidden', !leadOk || currentRegion === 'india');
-      document.getElementById('empty-state').classList.toggle('hidden', visibleCount > 0 || (leadOk && currentRegion !== 'india'));
     }}
 
     function openStoryModal(btn) {{
