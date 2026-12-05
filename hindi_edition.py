@@ -36,6 +36,7 @@ HI_LABELS = {
     "open_article": "मूल लेख खोलें",
     "published_label": "प्रकाशित",
     "by_label": "लेखक",
+    "read_time_suffix": "मिनट पढ़ें",
 }
 
 
@@ -79,51 +80,68 @@ def translate_stories_to_hindi(stories: List[Dict]) -> List[Dict]:
     from deep_translator import GoogleTranslator, MyMemoryTranslator
 
     translated = [dict(item) for item in stories]
-    pending: List[Tuple[int, str, str]] = []
+    pending: List[Tuple[int, str, int, str]] = []
+    para_store: Dict[int, List[str]] = {}
     for idx, item in enumerate(translated):
         if item.get("title") and not is_mostly_devanagari(item["title"]):
-            pending.append((idx, "title", item["title"].replace("\n", " ")[:900]))
+            pending.append((idx, "title", 0, item["title"].replace("\n", " ")[:900]))
         full_txt = item.get("full_summary") or item.get("summary") or ""
         if full_txt and not is_mostly_devanagari(full_txt):
-            pending.append((idx, "full_summary", full_txt.replace("\n", " ")[:900]))
+            paras = [p.strip() for p in full_txt.split("\n\n") if p.strip()]
+            trimmed_paras: List[str] = []
+            acc = 0
+            for p in paras:
+                if trimmed_paras and acc + len(p) > 1600:
+                    break
+                trimmed_paras.append(p[:900])
+                acc += len(p)
+            para_store[idx] = list(trimmed_paras)
+            for p_idx, p_txt in enumerate(trimmed_paras):
+                pending.append((idx, "para", p_idx, p_txt))
 
     google_tr = GoogleTranslator(source="auto", target="hi")
     mymemory_tr = MyMemoryTranslator(source="en-GB", target="hi-IN")
     google_blocked = False
     sep = "\n[[[SEP]]]\n"
-    chunk: List[Tuple[int, str, str]] = []
+    chunk: List[Tuple[int, str, int, str]] = []
     chunk_len = 0
 
-    def flush_chunk(items: List[Tuple[int, str, str]]) -> None:
+    def apply_translation(idx: int, field: str, p_idx: int, text: str) -> None:
+        if field == "title":
+            translated[idx]["title"] = text
+        elif field == "para":
+            para_store[idx][p_idx] = text
+
+    def flush_chunk(items: List[Tuple[int, str, int, str]]) -> None:
         nonlocal google_blocked
         if not items:
             return
         if not google_blocked:
-            joined = sep.join(t for _, _, t in items)
+            joined = sep.join(t for _, _, _, t in items)
             try:
                 res = google_tr.translate(joined)
                 if res:
                     parts = [p.strip() for p in res.split("[[[SEP]]]")]
                     if len(parts) == len(items):
-                        for (idx, field, _), part in zip(items, parts):
+                        for (idx, field, p_idx, _), part in zip(items, parts):
                             if part:
-                                translated[idx][field] = part
+                                apply_translation(idx, field, p_idx, part)
                         return
             except Exception:
                 google_blocked = True
 
-        for idx, field, txt in items:
+        for idx, field, p_idx, txt in items:
             try:
                 res = mymemory_tr.translate(txt[:480])
                 if res:
-                    translated[idx][field] = res
+                    apply_translation(idx, field, p_idx, res)
             except Exception:
                 pass
             time.sleep(0.15)
 
     for entry in pending:
-        txt_len = len(entry[2]) + len(sep)
-        if chunk and (chunk_len + txt_len > 3800 or len(chunk) >= 8):
+        txt_len = len(entry[3]) + len(sep)
+        if chunk and (chunk_len + txt_len > 3600 or len(chunk) >= 8):
             flush_chunk(chunk)
             time.sleep(0.5)
             chunk = []
@@ -133,9 +151,11 @@ def translate_stories_to_hindi(stories: List[Dict]) -> List[Dict]:
     if chunk:
         flush_chunk(chunk)
 
-    for item in translated:
+    for idx, item in enumerate(translated):
+        if idx in para_store and para_store[idx]:
+            item["full_summary"] = "\n\n".join(para_store[idx])
         if item.get("full_summary"):
-            fs = item["full_summary"]
+            fs = item["full_summary"].replace("\n\n", " ")
             item["summary"] = fs[:280] + ("..." if len(fs) > 280 else "")
 
     return translated

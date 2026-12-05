@@ -20,10 +20,12 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -57,6 +59,7 @@ EN_LABELS = {
     "open_article": "Open Original Article",
     "published_label": "Published",
     "by_label": "By",
+    "read_time_suffix": "min read",
 }
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -237,6 +240,125 @@ def fetch_stories(feeds: List[Tuple[str, str, str]], limit: int, seen_titles: se
     return stories
 
 
+_SKIP_TAGS = {"script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg", "button"}
+_BOILERPLATE_RE = re.compile(
+    r"(cookie|subscribe|subscription|sign up|newsletter|all rights reserved|privacy policy|terms of use|advertisement|read more:|follow us|download the app|copyright \\d{4})",
+    re.IGNORECASE,
+)
+
+
+class _ArticleParagraphParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self._skip_depth = 0
+        self._main_depth = 0
+        self._in_p = False
+        self._p_in_main = False
+        self._buf: List[str] = []
+        self.paragraphs: List[Tuple[bool, str]] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        t = tag.lower()
+        if t in _SKIP_TAGS:
+            self._skip_depth += 1
+            return
+        if t in ("article", "main"):
+            self._main_depth += 1
+        if t == "p" and self._skip_depth == 0:
+            self._in_p = True
+            self._p_in_main = self._main_depth > 0
+            self._buf = []
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in _SKIP_TAGS and self._skip_depth > 0:
+            self._skip_depth -= 1
+            return
+        if t in ("article", "main") and self._main_depth > 0:
+            self._main_depth -= 1
+        if t == "p" and self._in_p:
+            text = re.sub(r"\\s+", " ", "".join(self._buf)).strip()
+            if text:
+                self.paragraphs.append((self._p_in_main, text))
+            self._in_p = False
+            self._buf = []
+
+    def handle_data(self, data: str) -> None:
+        if self._in_p and self._skip_depth == 0:
+            self._buf.append(data)
+
+
+def fetch_article_detail(url: str, fallback: str) -> str:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            ctype = resp.headers.get("Content-Type", "")
+            if "html" not in ctype.lower() and ctype:
+                return fallback
+            charset = resp.headers.get_content_charset() or "utf-8"
+            raw_html = resp.read(512_000).decode(charset, errors="replace")
+    except Exception:
+        return fallback
+
+    parser = _ArticleParagraphParser()
+    try:
+        parser.feed(raw_html)
+    except Exception:
+        return fallback
+
+    def filter_paras(items: List[str]) -> List[str]:
+        kept: List[str] = []
+        seen: set = set()
+        for p in items:
+            if len(p) < 55 or _BOILERPLATE_RE.search(p):
+                continue
+            key = p[:80].lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            kept.append(p)
+        return kept
+
+    main_paras = filter_paras([txt for in_main, txt in parser.paragraphs if in_main])
+    chosen = main_paras if len(main_paras) >= 2 else filter_paras([txt for _, txt in parser.paragraphs])
+    if not chosen:
+        return fallback
+
+    out: List[str] = []
+    total_len = 0
+    for p in chosen:
+        if len(out) >= 5 or (out and total_len + len(p) > 1800):
+            break
+        out.append(p)
+        total_len += len(p)
+
+    joined = "\n\n".join(out)
+    if len(joined) < max(200, len(fallback)):
+        return fallback
+    return joined
+
+
+def enrich_stories_with_details(stories: List[Dict]) -> None:
+    if not stories:
+        return
+
+    def _enrich(item: Dict) -> None:
+        fallback = item.get("full_summary") or item.get("summary") or ""
+        detail = fetch_article_detail(item["link"], fallback)
+        item["full_summary"] = detail
+        item["read_time"] = max(1, round(len(detail.split()) / 180))
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(_enrich, stories))
+
+
 def build_email_broadsheet_html(
     masthead: str,
     subtitle: str,
@@ -376,6 +498,7 @@ def build_interactive_threejs_html(
             "desk": desk_label,
             "published": item.get("published") or "",
             "author": item.get("author") or "",
+            "read_time": item.get("read_time") or 1,
             "link": item["link"],
             "image": item.get("image") or "",
         }, ensure_ascii=False))
@@ -740,7 +863,8 @@ def build_interactive_threejs_html(
     padding: 3px 9px;
     border-radius: 999px;
   }}
-  .modal-body p {{ font-size: 15px; line-height: 1.7; color: #2b2926; margin: 0 0 18px; }}
+  .modal-body p, .modal-summary p {{ font-size: 15px; line-height: 1.72; color: #2b2926; margin: 0 0 12px; }}
+  .modal-summary p:last-child {{ margin-bottom: 18px; }}
   .modal-footer {{
     display: flex;
     justify-content: space-between;
@@ -828,7 +952,7 @@ def build_interactive_threejs_html(
         <div class="kicker" id="modal-kicker"></div>
         <h2 id="modal-title"></h2>
         <div class="modal-meta" id="modal-meta"></div>
-        <p id="modal-summary"></p>
+        <div class="modal-summary" id="modal-summary"></div>
         <div class="modal-footer">
           <button type="button" class="btn-close" onclick="closeStoryModal()">&times;</button>
           <a class="btn-primary" id="modal-link" href="#" target="_blank" rel="noopener">{html.escape(labels['open_article'])} &rarr;</a>
@@ -1017,6 +1141,7 @@ def build_interactive_threejs_html(
       const metaEl = document.getElementById('modal-meta');
       metaEl.innerHTML = '';
       const pills = [data.desk, data.source];
+      if (data.read_time) pills.push(data.read_time + ' {html.escape(labels['read_time_suffix'])}');
       if (data.published) pills.push('{html.escape(labels['published_label'])}: ' + data.published);
       if (data.author) pills.push('{html.escape(labels['by_label'])}: ' + data.author);
       pills.filter(Boolean).forEach((text) => {{
@@ -1026,7 +1151,14 @@ def build_interactive_threejs_html(
         metaEl.appendChild(span);
       }});
 
-      document.getElementById('modal-summary').textContent = data.full_summary || data.summary;
+      const summaryEl = document.getElementById('modal-summary');
+      summaryEl.innerHTML = '';
+      const fullText = data.full_summary || data.summary || '';
+      fullText.split(/\n{{2,}}/).filter(Boolean).forEach((para) => {{
+        const p = document.createElement('p');
+        p.textContent = para.trim();
+        summaryEl.appendChild(p);
+      }});
       document.getElementById('modal-link').href = data.link;
       document.getElementById('story-modal').classList.add('open');
     }}
@@ -1088,6 +1220,7 @@ def main() -> None:
         if len(tech_india) >= 5 and len(tech_global) >= 8:
             break
         time.sleep(10)
+    enrich_stories_with_details(tech_india + tech_global)
 
     tech_email_html = build_email_broadsheet_html(
         masthead="THE FRONTIER CHRONICLE",
@@ -1119,6 +1252,7 @@ def main() -> None:
         if len(fin_india) >= 5 and len(fin_global) >= 8:
             break
         time.sleep(10)
+    enrich_stories_with_details(fin_india + fin_global)
 
     fin_email_html = build_email_broadsheet_html(
         masthead="THE GLOBAL & INDIA FINANCIAL CHRONICLE",
@@ -1151,6 +1285,7 @@ def main() -> None:
             break
         time.sleep(10)
 
+    enrich_stories_with_details(dad_india + dad_global)
     dad_india = translate_stories_to_hindi(dad_india)
     dad_global = translate_stories_to_hindi(dad_global)
     hindi_date_str = format_hindi_date(datetime.now())
