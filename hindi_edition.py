@@ -34,6 +34,8 @@ HI_LABELS = {
     "prepared_for": "विशेष संस्करण",
     "quick_view": "त्वरित पूर्वावलोकन",
     "open_article": "मूल लेख खोलें",
+    "published_label": "प्रकाशित",
+    "by_label": "लेखक",
 }
 
 
@@ -81,8 +83,9 @@ def translate_stories_to_hindi(stories: List[Dict]) -> List[Dict]:
     for idx, item in enumerate(translated):
         if item.get("title") and not is_mostly_devanagari(item["title"]):
             pending.append((idx, "title", item["title"].replace("\n", " ")[:900]))
-        if item.get("summary") and not is_mostly_devanagari(item["summary"]):
-            pending.append((idx, "summary", item["summary"].replace("\n", " ")[:900]))
+        full_txt = item.get("full_summary") or item.get("summary") or ""
+        if full_txt and not is_mostly_devanagari(full_txt):
+            pending.append((idx, "full_summary", full_txt.replace("\n", " ")[:900]))
 
     google_tr = GoogleTranslator(source="auto", target="hi")
     mymemory_tr = MyMemoryTranslator(source="en-GB", target="hi-IN")
@@ -129,5 +132,10 @@ def translate_stories_to_hindi(stories: List[Dict]) -> List[Dict]:
         chunk_len += txt_len
     if chunk:
         flush_chunk(chunk)
+
+    for item in translated:
+        if item.get("full_summary"):
+            fs = item["full_summary"]
+            item["summary"] = fs[:280] + ("..." if len(fs) > 280 else "")
 
     return translated

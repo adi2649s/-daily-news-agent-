@@ -55,6 +55,8 @@ EN_LABELS = {
     "prepared_for": "Prepared for",
     "quick_view": "Quick View",
     "open_article": "Open Original Article",
+    "published_label": "Published",
+    "by_label": "By",
 }
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -198,7 +200,23 @@ def fetch_stories(feeds: List[Tuple[str, str, str]], limit: int, seen_titles: se
             progressed = True
             title = clean_html_text(entry.get("title") or "")
             link = (entry.get("link") or "").strip()
-            summary = clean_html_text(entry.get("summary") or entry.get("description") or "")
+            raw_summary = clean_html_text(entry.get("summary") or entry.get("description") or "")
+            content_val = ""
+            if isinstance(entry.get("content"), list) and entry["content"]:
+                content_val = clean_html_text(entry["content"][0].get("value") or "")
+            full_text = content_val if len(content_val) > len(raw_summary) else raw_summary
+            full_summary = full_text[:1200] + ("..." if len(full_text) > 1200 else "")
+
+            pub_struct = entry.get("published_parsed") or entry.get("updated_parsed")
+            if pub_struct:
+                try:
+                    published = time.strftime("%b %d, %Y • %I:%M %p", pub_struct)
+                except Exception:
+                    published = ""
+            else:
+                published = clean_html_text(entry.get("published") or entry.get("updated") or "")[:32]
+            author = clean_html_text(entry.get("author") or "")[:60]
+
             if not title or not link or title.lower() in seen_titles:
                 continue
             seen_titles.add(title.lower())
@@ -207,7 +225,10 @@ def fetch_stories(feeds: List[Tuple[str, str, str]], limit: int, seen_titles: se
                 "tag": tag,
                 "title": title,
                 "link": link,
-                "summary": summary[:280] + ("..." if len(summary) > 280 else ""),
+                "summary": raw_summary[:280] + ("..." if len(raw_summary) > 280 else ""),
+                "full_summary": full_summary,
+                "published": published,
+                "author": author,
                 "image": extract_image_url(entry),
             })
         if not progressed:
@@ -344,18 +365,26 @@ def build_interactive_threejs_html(
     lead = global_stories[0] if global_stories else india_stories[0]
     other_global = global_stories[1:] if global_stories else []
 
+    def story_payload(item: Dict, region: str) -> str:
+        desk_label = labels["india_desk"] if region == "india" else labels["global_desk"]
+        return html.escape(json.dumps({
+            "title": item["title"],
+            "summary": item["summary"],
+            "full_summary": item.get("full_summary") or item["summary"],
+            "source": item["source"],
+            "tag": item["tag"],
+            "desk": desk_label,
+            "published": item.get("published") or "",
+            "author": item.get("author") or "",
+            "link": item["link"],
+            "image": item.get("image") or "",
+        }, ensure_ascii=False))
+
     def interactive_card(item: Dict, region: str, idx: int) -> str:
         img_tag = ""
         if item.get("image"):
             img_tag = f'<div class="img-wrap"><img class="story-img" src="{html.escape(item["image"])}" alt="" loading="lazy" /></div>'
-        payload = html.escape(json.dumps({
-            "title": item["title"],
-            "summary": item["summary"],
-            "source": item["source"],
-            "tag": item["tag"],
-            "link": item["link"],
-            "image": item.get("image") or "",
-        }, ensure_ascii=False))
+        payload = story_payload(item, region)
         delay = min(idx * 55, 360)
         return f"""
         <article class="news-card reveal" data-region="{region}" data-story="{payload}" style="transition-delay:{delay}ms">
@@ -372,6 +401,8 @@ def build_interactive_threejs_html(
 
     india_cards = "".join(interactive_card(s, "india", i) for i, s in enumerate(india_stories))
     global_cards = "".join(interactive_card(s, "global", i) for i, s in enumerate(other_global))
+    lead_region = "global" if global_stories else "india"
+    lead_payload = story_payload(lead, lead_region)
     lead_img = f'<div class="lead-img-wrap"><img class="lead-img" src="{html.escape(lead["image"])}" alt="" /></div>' if lead.get("image") else ""
 
     return f"""<!DOCTYPE html>
@@ -671,8 +702,11 @@ def build_interactive_threejs_html(
   .modal-backdrop.open {{ display: flex; }}
   .modal-card {{
     background: var(--paper);
-    max-width: 640px;
+    max-width: 680px;
     width: 100%;
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
     border: 2px solid #222;
     box-shadow: 0 24px 60px rgba(0,0,0,0.4);
     overflow: hidden;
@@ -684,13 +718,29 @@ def build_interactive_threejs_html(
   }}
   .modal-img {{
     width: 100%;
-    max-height: 260px;
+    max-height: 250px;
     object-fit: cover;
     display: block;
+    flex-shrink: 0;
   }}
-  .modal-body {{ padding: 22px 24px; }}
-  .modal-body h2 {{ margin: 8px 0 12px; font-size: 22px; line-height: 1.25; }}
-  .modal-body p {{ font-size: 15px; line-height: 1.65; color: #2b2926; margin: 0 0 18px; }}
+  .modal-body {{ padding: 22px 24px; overflow-y: auto; }}
+  .modal-body h2 {{ margin: 8px 0 10px; font-size: 22px; line-height: 1.25; }}
+  .modal-meta {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 14px;
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    color: var(--muted);
+  }}
+  .meta-pill {{
+    background: var(--paper-deep);
+    border: 1px solid var(--rule);
+    padding: 3px 9px;
+    border-radius: 999px;
+  }}
+  .modal-body p {{ font-size: 15px; line-height: 1.7; color: #2b2926; margin: 0 0 18px; }}
   .modal-footer {{
     display: flex;
     justify-content: space-between;
@@ -744,13 +794,16 @@ def build_interactive_threejs_html(
       </div>
     </div>
 
-    <section class="lead-story reveal visible" id="lead-story">
+    <section class="lead-story reveal visible" id="lead-story" data-story="{lead_payload}">
       {lead_img}
       <div class="lead-text">
         <div class="kicker">{html.escape(labels['lead_kicker'])} &bull; {html.escape(lead['tag'])} &bull; {html.escape(lead['source'])}</div>
         <h2><a href="{html.escape(lead['link'])}" target="_blank" rel="noopener">{html.escape(lead['title'])}</a></h2>
         <p>{html.escape(lead['summary'])}</p>
-        <a class="read-more" href="{html.escape(lead['link'])}" target="_blank" rel="noopener">{html.escape(labels['continue_reading'])} &rarr;</a>
+        <div class="card-actions">
+          <button type="button" class="quick-btn" onclick="openStoryModal(this)">{html.escape(labels['quick_view'])}</button>
+          <a class="read-more" href="{html.escape(lead['link'])}" target="_blank" rel="noopener">{html.escape(labels['continue_reading'])} &rarr;</a>
+        </div>
       </div>
     </section>
 
@@ -774,6 +827,7 @@ def build_interactive_threejs_html(
       <div class="modal-body">
         <div class="kicker" id="modal-kicker"></div>
         <h2 id="modal-title"></h2>
+        <div class="modal-meta" id="modal-meta"></div>
         <p id="modal-summary"></p>
         <div class="modal-footer">
           <button type="button" class="btn-close" onclick="closeStoryModal()">&times;</button>
@@ -948,7 +1002,7 @@ def build_interactive_threejs_html(
     }}
 
     function openStoryModal(btn) {{
-      const card = btn.closest('.news-card');
+      const card = btn.closest('[data-story]');
       const data = JSON.parse(card.getAttribute('data-story'));
       const modalImg = document.getElementById('modal-img');
       if (data.image) {{
@@ -959,7 +1013,20 @@ def build_interactive_threejs_html(
       }}
       document.getElementById('modal-kicker').textContent = data.tag + ' • ' + data.source;
       document.getElementById('modal-title').textContent = data.title;
-      document.getElementById('modal-summary').textContent = data.summary;
+
+      const metaEl = document.getElementById('modal-meta');
+      metaEl.innerHTML = '';
+      const pills = [data.desk, data.source];
+      if (data.published) pills.push('{html.escape(labels['published_label'])}: ' + data.published);
+      if (data.author) pills.push('{html.escape(labels['by_label'])}: ' + data.author);
+      pills.filter(Boolean).forEach((text) => {{
+        const span = document.createElement('span');
+        span.className = 'meta-pill';
+        span.textContent = text;
+        metaEl.appendChild(span);
+      }});
+
+      document.getElementById('modal-summary').textContent = data.full_summary || data.summary;
       document.getElementById('modal-link').href = data.link;
       document.getElementById('story-modal').classList.add('open');
     }}
