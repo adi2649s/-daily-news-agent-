@@ -1,0 +1,30 @@
+name: Daily Global & India Newspaper Agent
+
+on:
+  schedule:
+    # 02:30 UTC = 08:00 AM IST daily
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  send-newspapers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run newspaper agent
+        env:
+          GMAIL_SENDER_EMAIL: ${{ secrets.GMAIL_SENDER_EMAIL }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          TECH_RECIPIENT_EMAIL: adityasinghchauhan891@gmail.com
+          FINANCE_RECIPIENT_EMAIL: jainmannika245@gmail.com
+        run: python news_agent.py

@@ -1,0 +1,7 @@
+.env
+.venv/
+logs/
+latest_edition.html
+latest_finance_edition.html
+__pycache__/
+*.pyc
