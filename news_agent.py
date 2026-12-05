@@ -1091,7 +1091,7 @@ def main() -> None:
 
     tech_email_html = build_email_broadsheet_html(
         masthead="THE FRONTIER CHRONICLE",
-        subtitle="AI &bull; Tech &bull; Space &bull; Defence &bull; Business &bull; Engineering",
+        subtitle="AI • Tech • Space • Defence • Business • Engineering",
         recipient=TECH_RECIPIENT_EMAIL,
         india_stories=tech_india,
         global_stories=tech_global,
@@ -1100,7 +1100,7 @@ def main() -> None:
     )
     tech_interactive_html = build_interactive_threejs_html(
         masthead="THE FRONTIER CHRONICLE",
-        subtitle="AI &bull; Tech &bull; Space &bull; Defence &bull; Business &bull; Engineering",
+        subtitle="AI • Tech • Space • Defence • Business • Engineering",
         recipient=TECH_RECIPIENT_EMAIL,
         india_stories=tech_india,
         global_stories=tech_global,
@@ -1122,7 +1122,7 @@ def main() -> None:
 
     fin_email_html = build_email_broadsheet_html(
         masthead="THE GLOBAL & INDIA FINANCIAL CHRONICLE",
-        subtitle="Global Markets &bull; Corporate Finance &bull; Indian Economy",
+        subtitle="Global Markets • Corporate Finance • Indian Economy",
         recipient=FINANCE_RECIPIENT_EMAIL,
         india_stories=fin_india,
         global_stories=fin_global,
@@ -1131,7 +1131,7 @@ def main() -> None:
     )
     fin_interactive_html = build_interactive_threejs_html(
         masthead="THE GLOBAL & INDIA FINANCIAL CHRONICLE",
-        subtitle="Global Markets &bull; Corporate Finance &bull; Indian Economy",
+        subtitle="Global Markets • Corporate Finance • Indian Economy",
         recipient=FINANCE_RECIPIENT_EMAIL,
         india_stories=fin_india,
         global_stories=fin_global,
