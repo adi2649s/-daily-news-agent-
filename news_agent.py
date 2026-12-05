@@ -1154,7 +1154,7 @@ def build_interactive_threejs_html(
       const summaryEl = document.getElementById('modal-summary');
       summaryEl.innerHTML = '';
       const fullText = data.full_summary || data.summary || '';
-      fullText.split(/\n{{2,}}/).filter(Boolean).forEach((para) => {{
+      fullText.split(/\\n{{2,}}/).filter(Boolean).forEach((para) => {{
         const p = document.createElement('p');
         p.textContent = para.trim();
         summaryEl.appendChild(p);
