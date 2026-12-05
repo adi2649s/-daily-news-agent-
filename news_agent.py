@@ -1,9 +1,10 @@
 """
-Daily Dual Newspaper Agent (Broadsheet + Three.js Interactive Edition)
-- 40% India Desk (6 stories) + 60% Global Desk (9 stories) = 15 stories per edition
-- Applies to BOTH:
-  1. The Frontier Chronicle (AI, Tech, Space, Business, Engineering) -> TECH_RECIPIENT_EMAIL
-  2. The Global & India Financial Chronicle (Finance & Business) -> FINANCE_RECIPIENT_EMAIL
+Daily Triple Newspaper Agent (Broadsheet + Three.js Interactive Edition)
+- 40% India Desk (6 top stories) + 60% Global Desk (9 top stories) = 15 top headlines per edition
+- Applies to ALL THREE editions:
+  1. The Frontier Chronicle (English: AI, Tech, Space, Defence, Business, Engineering) -> TECH_RECIPIENT_EMAIL
+  2. The Global & India Financial Chronicle (English: Finance & Business) -> FINANCE_RECIPIENT_EMAIL
+  3. दैनिक ऑटो एवं रक्षा समाचार (Hindi: Automobile & Defence) -> DAD_RECIPIENT_EMAIL
 - Sends an email-safe Broadsheet HTML newspaper with article images, AND attaches
   the full Three.js interactive web newspaper (.html) for browser viewing.
 """
@@ -52,6 +53,10 @@ EN_LABELS = {
     "all_btn": "All",
     "footer": "Automated 8:00 AM IST Broadsheet",
     "prepared_for": "Prepared for",
+    "search_placeholder": "Search headlines or sectors...",
+    "quick_view": "Quick View",
+    "open_article": "Open Original Article",
+    "no_results": "No matching headlines found.",
 }
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -87,30 +92,29 @@ DAD_RECIPIENT_EMAIL = os.getenv("DAD_RECIPIENT_EMAIL", "tngdgm@gmail.com").strip
 SENDER_EMAIL = os.getenv("GMAIL_SENDER_EMAIL", "").strip()
 GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
 
-# --- EDITION 1: AI, TECH, SPACE, BUSINESS & ENGINEERING (40% India = 10, 60% Global = 15) ---
+# --- EDITION 1: AI, TECH, SPACE, DEFENCE, BUSINESS & ENGINEERING (40% India = 6, 60% Global = 9) ---
 TECH_INDIA_FEEDS: List[Tuple[str, str, str]] = [
     ("Economic Times Tech", "https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms", "India Tech & AI"),
+    ("ET Defence", "https://economictimes.indiatimes.com/news/defence/rssfeeds/46687796.cms", "India Defence"),
     ("Livemint Tech", "https://www.livemint.com/rss/technology", "India Tech"),
+    ("ET Gov Defence", "https://government.economictimes.indiatimes.com/rss/Defence", "India Defence"),
     ("Inc42", "https://inc42.com/feed/", "India Startups & AI"),
     ("Economic Times Science", "https://economictimes.indiatimes.com/news/science/rssfeeds/39872847.cms", "India Space & Engineering"),
     ("Livemint Companies", "https://www.livemint.com/rss/companies", "India Business"),
-    ("Gadgets 360", "https://www.gadgets360.com/rss/feeds", "India Tech"),
-    ("YourStory", "https://yourstory.com/feed", "India Startups & Tech"),
 ]
 
 TECH_GLOBAL_FEEDS: List[Tuple[str, str, str]] = [
     ("MIT Tech Review", "https://www.technologyreview.com/feed/", "Artificial Intelligence"),
-    ("The Verge AI", "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", "Artificial Intelligence"),
-    ("VentureBeat AI", "https://venturebeat.com/category/ai/feed/", "Artificial Intelligence"),
+    ("SpaceNews", "https://spacenews.com/feed/", "Global Defence & Aerospace"),
     ("TechCrunch", "https://techcrunch.com/feed/", "Global Tech"),
+    ("The Verge AI", "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", "Artificial Intelligence"),
     ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/technology-lab", "Global Tech"),
-    ("Wired", "https://www.wired.com/feed/rss", "Global Tech & Science"),
-    ("SpaceNews", "https://spacenews.com/feed/", "Space & Aerospace"),
-    ("Space.com", "https://www.space.com/feeds/all", "Space & Aerospace"),
-    ("NASA", "https://www.nasa.gov/news-release/feed/", "Space & Aerospace"),
     ("IEEE Spectrum", "https://spectrum.ieee.org/feeds/feed.rss", "Engineering"),
-    ("Interesting Engineering", "https://interestingengineering.com/feed", "Engineering"),
     ("CNBC Business", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10001147", "Global Business"),
+    ("NASA", "https://www.nasa.gov/news-release/feed/", "Space & Aerospace"),
+    ("Interesting Engineering", "https://interestingengineering.com/feed", "Engineering & Defence Tech"),
+    ("VentureBeat AI", "https://venturebeat.com/category/ai/feed/", "Artificial Intelligence"),
+    ("Wired", "https://www.wired.com/feed/rss", "Global Tech & Science"),
 ]
 
 # --- EDITION 2: FINANCE & BUSINESS (40% India = 10, 60% Global = 15) ---
@@ -342,23 +346,35 @@ def build_interactive_threejs_html(
     lead = global_stories[0] if global_stories else india_stories[0]
     other_global = global_stories[1:] if global_stories else []
 
-    def interactive_card(item: Dict, region: str) -> str:
+    def interactive_card(item: Dict, region: str, idx: int) -> str:
         img_tag = ""
         if item.get("image"):
-            img_tag = f'<img class="story-img" src="{html.escape(item["image"])}" alt="" loading="lazy" />'
+            img_tag = f'<div class="img-wrap"><img class="story-img" src="{html.escape(item["image"])}" alt="" loading="lazy" /></div>'
+        payload = html.escape(json.dumps({
+            "title": item["title"],
+            "summary": item["summary"],
+            "source": item["source"],
+            "tag": item["tag"],
+            "link": item["link"],
+            "image": item.get("image") or "",
+        }, ensure_ascii=False))
+        delay = min(idx * 55, 360)
         return f"""
-        <article class="news-card reveal" data-region="{region}">
+        <article class="news-card reveal" data-region="{region}" data-story="{payload}" style="transition-delay:{delay}ms">
           {img_tag}
           <div class="kicker">{html.escape(item['tag'])} &bull; {html.escape(item['source'])}</div>
           <h3><a href="{html.escape(item['link'])}" target="_blank" rel="noopener">{html.escape(item['title'])}</a></h3>
           <p>{html.escape(item['summary'])}</p>
-          <a class="read-more" href="{html.escape(item['link'])}" target="_blank" rel="noopener">{html.escape(labels['read_more'])} &rarr;</a>
+          <div class="card-actions">
+            <button type="button" class="quick-btn" onclick="openStoryModal(this)">{html.escape(labels['quick_view'])}</button>
+            <a class="read-more" href="{html.escape(item['link'])}" target="_blank" rel="noopener">{html.escape(labels['read_more'])} &rarr;</a>
+          </div>
         </article>
         """
 
-    india_cards = "".join(interactive_card(s, "india") for s in india_stories)
-    global_cards = "".join(interactive_card(s, "global") for s in other_global)
-    lead_img = f'<img class="lead-img" src="{html.escape(lead["image"])}" alt="" />' if lead.get("image") else ""
+    india_cards = "".join(interactive_card(s, "india", i) for i, s in enumerate(india_stories))
+    global_cards = "".join(interactive_card(s, "global", i) for i, s in enumerate(other_global))
+    lead_img = f'<div class="lead-img-wrap"><img class="lead-img" src="{html.escape(lead["image"])}" alt="" /></div>' if lead.get("image") else ""
 
     return f"""<!DOCTYPE html>
 <html lang="{html.escape(lang)}">
@@ -369,26 +385,40 @@ def build_interactive_threejs_html(
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
   :root {{
-    --paper: #f6f1e7;
-    --ink: #141414;
-    --muted: #5b5349;
-    --rule: #c8beae;
+    --paper: #f8f4ec;
+    --paper-deep: #efe8da;
+    --ink: #161513;
+    --muted: #5c5449;
+    --rule: #d5cbb9;
     --accent: {accent_color};
   }}
   * {{ box-sizing: border-box; }}
   body {{
     margin: 0;
-    background: #dcd3c2;
+    background: #e2dacb;
     color: var(--ink);
     font-family: Georgia, "Noto Sans Devanagari", "Times New Roman", serif;
+    -webkit-font-smoothing: antialiased;
+  }}
+  #read-progress {{
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    width: 0%;
+    background: var(--accent);
+    z-index: 100;
+    transition: width 0.08s linear;
   }}
   .hero-canvas-wrap {{
     position: relative;
-    height: 220px;
-    background: #11161c;
+    height: 245px;
+    background: radial-gradient(circle at 50% 45%, #1c2430 0%, #0d1117 100%);
     overflow: hidden;
     border-bottom: 4px solid var(--accent);
+    cursor: grab;
   }}
+  .hero-canvas-wrap:active {{ cursor: grabbing; }}
   #three-globe {{
     position: absolute;
     inset: 0;
@@ -408,19 +438,19 @@ def build_interactive_threejs_html(
     color: #faf6ed;
     padding: 16px;
     pointer-events: none;
-    text-shadow: 0 2px 14px rgba(0,0,0,0.75);
+    text-shadow: 0 2px 18px rgba(0,0,0,0.85);
   }}
   .masthead-overlay .sub {{
     font-family: Arial, sans-serif;
     font-size: 11px;
-    letter-spacing: 3px;
+    letter-spacing: 2.8px;
     text-transform: uppercase;
     color: #d6cfc2;
   }}
   .masthead-overlay h1 {{
     margin: 8px 0 6px;
     font-size: clamp(24px, 4vw, 44px);
-    letter-spacing: 1.5px;
+    letter-spacing: 1.4px;
   }}
   .masthead-overlay .meta {{
     font-size: 13px;
@@ -428,42 +458,61 @@ def build_interactive_threejs_html(
     color: #e6dfd2;
   }}
   .paper-sheet {{
-    max-width: 1220px;
-    margin: -18px auto 40px;
+    max-width: 1200px;
+    margin: -22px auto 48px;
     position: relative;
     z-index: 3;
     background: var(--paper);
-    border: 2px solid #222;
-    box-shadow: 0 18px 48px rgba(0,0,0,0.22);
-    padding: 20px 28px 36px;
+    border: 1px solid #2b2723;
+    box-shadow: 0 22px 54px rgba(0,0,0,0.18);
+    padding: 22px 30px 40px;
   }}
   .edition-bar {{
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     border-top: 2px solid var(--ink);
-    border-bottom: 2px solid var(--ink);
-    padding: 8px 0;
-    margin-bottom: 20px;
+    border-bottom: 1px solid var(--rule);
+    padding: 12px 0;
+    margin-bottom: 24px;
     font-family: Arial, sans-serif;
     font-size: 12px;
   }}
+  .controls-right {{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }}
+  .search-input {{
+    border: 1px solid var(--rule);
+    background: #fffdf9;
+    color: var(--ink);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    width: 210px;
+    outline: none;
+    transition: border-color 0.2s ease;
+  }}
+  .search-input:focus {{ border-color: var(--accent); }}
   .filter-bar {{
     display: flex;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
   }}
   .filter-btn {{
-    border: 1px solid var(--ink);
+    border: 1px solid var(--rule);
     background: transparent;
     color: var(--ink);
-    padding: 5px 12px;
+    padding: 6px 13px;
+    border-radius: 999px;
     font-family: Arial, sans-serif;
     font-size: 11px;
     font-weight: bold;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.6px;
     text-transform: uppercase;
     cursor: pointer;
     transition: all 0.2s ease;
@@ -475,26 +524,37 @@ def build_interactive_threejs_html(
   }}
   .lead-story {{
     display: grid;
-    grid-template-columns: 1.15fr 1fr;
-    gap: 24px;
-    padding-bottom: 22px;
-    margin-bottom: 24px;
+    grid-template-columns: 1.12fr 1fr;
+    gap: 26px;
+    padding-bottom: 24px;
+    margin-bottom: 26px;
     border-bottom: 3px double var(--ink);
     align-items: center;
   }}
-  .lead-img {{
-    width: 100%;
-    max-height: 320px;
-    object-fit: cover;
+  .lead-img-wrap {{
+    overflow: hidden;
     border: 1px solid var(--rule);
   }}
+  .lead-img {{
+    width: 100%;
+    max-height: 310px;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.5s ease;
+  }}
+  .lead-story:hover .lead-img {{ transform: scale(1.02); }}
   .lead-text h2 {{
-    font-size: 28px;
-    line-height: 1.18;
+    font-size: 27px;
+    line-height: 1.2;
     margin: 8px 0 12px;
   }}
   .lead-text h2 a {{ color: var(--ink); text-decoration: none; }}
   .lead-text h2 a:hover {{ color: var(--accent); }}
+  .lead-text p {{
+    font-size: 15px;
+    line-height: 1.62;
+    color: #2b2926;
+  }}
   .lead-text p::first-letter {{
     float: left;
     font-size: 46px;
@@ -506,45 +566,53 @@ def build_interactive_threejs_html(
   .broadsheet-grid {{
     display: grid;
     grid-template-columns: 40% 60%;
-    gap: 24px;
+    gap: 26px;
   }}
   .col-india {{
     border-right: 1px solid var(--rule);
-    padding-right: 22px;
+    padding-right: 24px;
   }}
   .col-header {{
     font-family: Arial, sans-serif;
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: 1.6px;
     text-transform: uppercase;
     color: #fff;
     background: var(--accent);
-    padding: 7px 12px;
-    margin: 0 0 16px;
+    padding: 8px 12px;
+    margin: 0 0 18px;
   }}
-  .col-global .col-header {{ background: #1a1a1a; }}
+  .col-global .col-header {{ background: #1d1c1a; }}
   .global-subgrid {{
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
+    gap: 20px;
   }}
   .news-card {{
-    border-bottom: 1px solid var(--rule);
-    padding-bottom: 14px;
+    background: #fcfaf5;
+    border: 1px solid #e7dfd0;
+    padding: 14px;
     margin-bottom: 14px;
-    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    transition: transform 0.3s cubic-bezier(.22,.61,.36,1), box-shadow 0.3s ease, border-color 0.3s ease;
   }}
   .news-card:hover {{
-    transform: translateY(-3px);
+    transform: translateY(-4px);
+    box-shadow: 0 10px 24px rgba(0,0,0,0.08);
+    border-color: var(--accent);
+  }}
+  .img-wrap {{
+    overflow: hidden;
+    margin-bottom: 10px;
+    border: 1px solid var(--rule);
   }}
   .story-img {{
     width: 100%;
-    height: 150px;
+    height: 152px;
     object-fit: cover;
-    border: 1px solid var(--rule);
-    margin-bottom: 8px;
     display: block;
+    transition: transform 0.45s ease;
   }}
+  .news-card:hover .story-img {{ transform: scale(1.04); }}
   .kicker {{
     font-family: Arial, sans-serif;
     font-size: 10px;
@@ -554,17 +622,42 @@ def build_interactive_threejs_html(
     color: var(--accent);
   }}
   .news-card h3 {{
-    margin: 5px 0 7px;
-    font-size: 17px;
-    line-height: 1.28;
+    margin: 6px 0 8px;
+    font-size: 16.5px;
+    line-height: 1.3;
   }}
   .news-card h3 a {{ color: var(--ink); text-decoration: none; }}
-  .news-card h3 a:hover {{ color: var(--accent); text-decoration: underline; }}
+  .news-card h3 a:hover {{ color: var(--accent); }}
   .news-card p {{
-    margin: 0 0 8px;
+    margin: 0 0 12px;
     font-size: 13.5px;
-    line-height: 1.5;
-    color: #2c2c2c;
+    line-height: 1.52;
+    color: #32302c;
+  }}
+  .card-actions {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #ece5d8;
+  }}
+  .quick-btn {{
+    border: 1px solid var(--rule);
+    background: var(--paper-deep);
+    color: var(--ink);
+    font-family: Arial, sans-serif;
+    font-size: 10.5px;
+    font-weight: bold;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }}
+  .quick-btn:hover {{
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
   }}
   .read-more {{
     font-family: Arial, sans-serif;
@@ -576,7 +669,7 @@ def build_interactive_threejs_html(
   }}
   .reveal {{
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(16px);
     transition: opacity 0.55s ease, transform 0.55s ease;
   }}
   .reveal.visible {{
@@ -584,19 +677,83 @@ def build_interactive_threejs_html(
     transform: translateY(0);
   }}
   .hidden {{ display: none !important; }}
+  .empty-state {{
+    text-align: center;
+    padding: 36px 16px;
+    color: var(--muted);
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+  }}
+  .modal-backdrop {{
+    position: fixed;
+    inset: 0;
+    background: rgba(12, 14, 18, 0.72);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    padding: 20px;
+  }}
+  .modal-backdrop.open {{ display: flex; }}
+  .modal-card {{
+    background: var(--paper);
+    max-width: 640px;
+    width: 100%;
+    border: 2px solid #222;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.4);
+    overflow: hidden;
+    animation: modalIn 0.22s ease;
+  }}
+  @keyframes modalIn {{
+    from {{ opacity: 0; transform: scale(0.96) translateY(10px); }}
+    to {{ opacity: 1; transform: scale(1) translateY(0); }}
+  }}
+  .modal-img {{
+    width: 100%;
+    max-height: 260px;
+    object-fit: cover;
+    display: block;
+  }}
+  .modal-body {{ padding: 22px 24px; }}
+  .modal-body h2 {{ margin: 8px 0 12px; font-size: 22px; line-height: 1.25; }}
+  .modal-body p {{ font-size: 15px; line-height: 1.65; color: #2b2926; margin: 0 0 18px; }}
+  .modal-footer {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--rule);
+    padding-top: 14px;
+    font-family: Arial, sans-serif;
+  }}
+  .btn-primary {{
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    padding: 9px 16px;
+    font-size: 12px;
+    font-weight: bold;
+    border-radius: 999px;
+  }}
+  .btn-close {{
+    background: transparent;
+    border: 1px solid var(--rule);
+    color: var(--ink);
+    padding: 8px 14px;
+    font-size: 12px;
+    border-radius: 999px;
+    cursor: pointer;
+  }}
   @media (max-width: 880px) {{
-    .lead-story, .broadsheet-grid, .global-subgrid {{
-      grid-template-columns: 1fr;
-    }}
-    .col-india {{
-      border-right: none;
-      padding-right: 0;
-    }}
+    .lead-story, .broadsheet-grid, .global-subgrid {{ grid-template-columns: 1fr; }}
+    .col-india {{ border-right: none; padding-right: 0; }}
+    .search-input {{ width: 100%; }}
   }}
 </style>
 </head>
 <body>
-  <header class="hero-canvas-wrap">
+  <div id="read-progress"></div>
+  <header class="hero-canvas-wrap" id="hero-wrap">
     <canvas id="three-globe"></canvas>
     <div class="masthead-overlay">
       <div class="sub">{html.escape(subtitle)}</div>
@@ -608,14 +765,17 @@ def build_interactive_threejs_html(
   <main class="paper-sheet">
     <div class="edition-bar">
       <div><strong>{html.escape(labels['edition'])}:</strong> {total} {html.escape(labels['stories'])} &bull; <strong>40% {html.escape(labels['india_short'])} ({len(india_stories)})</strong> / <strong>60% {html.escape(labels['global_short'])} ({len(global_stories)})</strong></div>
-      <div class="filter-bar">
-        <button class="filter-btn active" onclick="filterRegion('all', this)">{html.escape(labels['all_btn'])} ({total})</button>
-        <button class="filter-btn" onclick="filterRegion('india', this)">{html.escape(labels['india_desk'])} 40% ({len(india_stories)})</button>
-        <button class="filter-btn" onclick="filterRegion('global', this)">{html.escape(labels['global_desk'])} 60% ({len(global_stories)})</button>
+      <div class="controls-right">
+        <input type="search" class="search-input" id="story-search" placeholder="{html.escape(labels['search_placeholder'])}" oninput="applyFilters()" />
+        <div class="filter-bar">
+          <button class="filter-btn active" onclick="filterRegion('all', this)">{html.escape(labels['all_btn'])} ({total})</button>
+          <button class="filter-btn" onclick="filterRegion('india', this)">{html.escape(labels['india_desk'])} 40% ({len(india_stories)})</button>
+          <button class="filter-btn" onclick="filterRegion('global', this)">{html.escape(labels['global_desk'])} 60% ({len(global_stories)})</button>
+        </div>
       </div>
     </div>
 
-    <section class="lead-story reveal visible">
+    <section class="lead-story reveal visible" id="lead-story">
       {lead_img}
       <div class="lead-text">
         <div class="kicker">{html.escape(labels['lead_kicker'])} &bull; {html.escape(lead['tag'])} &bull; {html.escape(lead['source'])}</div>
@@ -637,17 +797,37 @@ def build_interactive_threejs_html(
         </div>
       </div>
     </section>
+    <div class="empty-state hidden" id="empty-state">{html.escape(labels['no_results'])}</div>
   </main>
 
+  <div class="modal-backdrop" id="story-modal" onclick="if(event.target===this) closeStoryModal()">
+    <div class="modal-card">
+      <img class="modal-img hidden" id="modal-img" src="" alt="" />
+      <div class="modal-body">
+        <div class="kicker" id="modal-kicker"></div>
+        <h2 id="modal-title"></h2>
+        <p id="modal-summary"></p>
+        <div class="modal-footer">
+          <button type="button" class="btn-close" onclick="closeStoryModal()">&times;</button>
+          <a class="btn-primary" id="modal-link" href="#" target="_blank" rel="noopener">{html.escape(labels['open_article'])} &rarr;</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
-    // Interactive Three.js 3D Globe & Particle Network in Masthead
+    let globePulse = 0;
+    let targetTiltX = 0, targetTiltY = 0;
+    let currentRegion = 'all';
+
+    // Interactive Three.js 3D Globe, Orbital Satellites & Dynamic Network
     (function() {{
       if (typeof THREE === 'undefined') return;
       const canvas = document.getElementById('three-globe');
-      const wrap = canvas.parentElement;
+      const wrap = document.getElementById('hero-wrap');
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
-      camera.position.z = 5.2;
+      camera.position.z = 5.3;
 
       const renderer = new THREE.WebGLRenderer({{ canvas, alpha: true, antialias: true }});
       renderer.setSize(wrap.clientWidth, wrap.clientHeight);
@@ -656,35 +836,67 @@ def build_interactive_threejs_html(
       const group = new THREE.Group();
       scene.add(group);
 
-      const sphereGeo = new THREE.SphereGeometry(1.75, 28, 20);
-      const wireMat = new THREE.MeshBasicMaterial({{ color: 0x6ea8fe, wireframe: true, transparent: true, opacity: 0.24 }});
+      const sphereGeo = new THREE.SphereGeometry(1.72, 32, 24);
+      const wireMat = new THREE.MeshBasicMaterial({{ color: 0x7ab8ff, wireframe: true, transparent: true, opacity: 0.24 }});
       const globe = new THREE.Mesh(sphereGeo, wireMat);
       group.add(globe);
 
-      const ringGeo = new THREE.TorusGeometry(2.35, 0.015, 8, 90);
-      const ringMat = new THREE.MeshBasicMaterial({{ color: 0xe6b86a, transparent: true, opacity: 0.55 }});
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.rotation.x = 1.15;
-      ring.rotation.y = 0.35;
-      group.add(ring);
+      const coreGeo = new THREE.SphereGeometry(1.45, 24, 18);
+      const coreMat = new THREE.MeshBasicMaterial({{ color: 0x1e3a5f, transparent: true, opacity: 0.28 }});
+      group.add(new THREE.Mesh(coreGeo, coreMat));
+
+      const ring1 = new THREE.Mesh(
+        new THREE.TorusGeometry(2.25, 0.015, 8, 96),
+        new THREE.MeshBasicMaterial({{ color: 0xe6b86a, transparent: true, opacity: 0.62 }})
+      );
+      ring1.rotation.x = 1.15;
+      ring1.rotation.y = 0.35;
+      group.add(ring1);
+
+      const ring2 = new THREE.Mesh(
+        new THREE.TorusGeometry(2.55, 0.01, 8, 96),
+        new THREE.MeshBasicMaterial({{ color: 0x6ea8fe, transparent: true, opacity: 0.38 }})
+      );
+      ring2.rotation.x = -0.95;
+      ring2.rotation.y = -0.45;
+      group.add(ring2);
+
+      // Orbiting dispatch nodes + connecting beams
+      const nodeCount = 12;
+      const nodes = [];
+      const nodeGeo = new THREE.SphereGeometry(0.055, 12, 12);
+      const nodeMat = new THREE.MeshBasicMaterial({{ color: 0xf7d08a }});
+      for (let i = 0; i < nodeCount; i++) {{
+        const m = new THREE.Mesh(nodeGeo, nodeMat);
+        const angle = (i / nodeCount) * Math.PI * 2;
+        const radius = 2.1 + (i % 3) * 0.24;
+        m.userData = {{ angle, radius, speed: 0.005 + (i % 4) * 0.002, yAmp: 0.55 + (i % 3) * 0.25 }};
+        group.add(m);
+        nodes.push(m);
+      }}
+
+      const lineGeo = new THREE.BufferGeometry();
+      const linePos = new Float32Array(nodeCount * 6);
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+      const lineMat = new THREE.LineBasicMaterial({{ color: 0x8cc2ff, transparent: true, opacity: 0.28 }});
+      const lines = new THREE.LineSegments(lineGeo, lineMat);
+      group.add(lines);
 
       const starGeo = new THREE.BufferGeometry();
-      const starCount = 260;
+      const starCount = 300;
       const positions = new Float32Array(starCount * 3);
-      for (let i = 0; i < starCount * 3; i++) {{
-        positions[i] = (Math.random() - 0.5) * 14;
-      }}
+      for (let i = 0; i < starCount * 3; i++) positions[i] = (Math.random() - 0.5) * 15;
       starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      const starMat = new THREE.PointsMaterial({{ color: 0xf7f3ea, size: 0.035, transparent: true, opacity: 0.7 }});
-      const stars = new THREE.Points(starGeo, starMat);
+      const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({{ color: 0xf7f3ea, size: 0.035, transparent: true, opacity: 0.65 }}));
       scene.add(stars);
 
       let mouseX = 0, mouseY = 0;
       wrap.addEventListener('mousemove', (e) => {{
         const rect = wrap.getBoundingClientRect();
-        mouseX = ((e.clientX - rect.left) / rect.width - 0.5) * 0.8;
+        mouseX = ((e.clientX - rect.left) / rect.width - 0.5) * 0.9;
         mouseY = ((e.clientY - rect.top) / rect.height - 0.5) * 0.5;
       }});
+      wrap.addEventListener('click', () => {{ globePulse = 1.0; }});
 
       window.addEventListener('resize', () => {{
         camera.aspect = wrap.clientWidth / wrap.clientHeight;
@@ -694,36 +906,72 @@ def build_interactive_threejs_html(
 
       function animate() {{
         requestAnimationFrame(animate);
-        globe.rotation.y += 0.0045;
-        ring.rotation.z += 0.003;
-        stars.rotation.y -= 0.0008;
-        group.rotation.y += (mouseX - group.rotation.y) * 0.05;
-        group.rotation.x += (mouseY - group.rotation.x) * 0.05;
+        const boost = 1 + globePulse * 2.5;
+        globePulse *= 0.94;
+        globe.rotation.y += 0.004 * boost;
+        ring1.rotation.z += 0.003 * boost;
+        ring2.rotation.z -= 0.0022 * boost;
+        stars.rotation.y -= 0.0007;
+
+        const posAttr = lineGeo.attributes.position;
+        for (let i = 0; i < nodes.length; i++) {{
+          const u = nodes[i].userData;
+          u.angle += u.speed * boost;
+          const x = Math.cos(u.angle) * u.radius;
+          const z = Math.sin(u.angle) * u.radius;
+          const y = Math.sin(u.angle * 2) * u.yAmp;
+          nodes[i].position.set(x, y, z);
+          const next = nodes[(i + 1) % nodes.length].position;
+          posAttr.setXYZ(i * 2, x, y, z);
+          posAttr.setXYZ(i * 2 + 1, next.x, next.y, next.z);
+        }}
+        posAttr.needsUpdate = true;
+
+        const s = 1 + globePulse * 0.08;
+        group.scale.set(s, s, s);
+        group.rotation.y += (mouseX + targetTiltY - group.rotation.y) * 0.06;
+        group.rotation.x += (mouseY + targetTiltX - group.rotation.x) * 0.06;
         renderer.render(scene, camera);
       }}
       animate();
     }})();
+
+    // Reading progress bar
+    window.addEventListener('scroll', () => {{
+      const doc = document.documentElement;
+      const scrolled = (doc.scrollTop / (doc.scrollHeight - doc.clientHeight || 1)) * 100;
+      document.getElementById('read-progress').style.width = scrolled + '%';
+    }});
 
     // Scroll reveal animation
     const observer = new IntersectionObserver((entries) => {{
       entries.forEach((entry) => {{
         if (entry.isIntersecting) entry.target.classList.add('visible');
       }});
-    }}, {{ threshold: 0.08 }});
+    }}, {{ threshold: 0.06 }});
     document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
 
-    // Region filter
     function filterRegion(region, btn) {{
+      currentRegion = region;
       document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
+      globePulse = 0.85;
+      targetTiltY = region === 'india' ? -0.45 : region === 'global' ? 0.45 : 0;
+      applyFilters();
+    }}
+
+    function applyFilters() {{
+      const q = (document.getElementById('story-search').value || '').trim().toLowerCase();
       const colIndia = document.getElementById('col-india');
       const colGlobal = document.getElementById('col-global');
       const grid = document.getElementById('broadsheet-grid');
-      if (region === 'india') {{
+      const lead = document.getElementById('lead-story');
+
+      if (currentRegion === 'india') {{
         colIndia.classList.remove('hidden');
         colGlobal.classList.add('hidden');
         grid.style.gridTemplateColumns = '1fr';
-      }} else if (region === 'global') {{
+      }} else if (currentRegion === 'global') {{
         colIndia.classList.add('hidden');
         colGlobal.classList.remove('hidden');
         grid.style.gridTemplateColumns = '1fr';
@@ -732,7 +980,44 @@ def build_interactive_threejs_html(
         colGlobal.classList.remove('hidden');
         grid.style.gridTemplateColumns = window.innerWidth > 880 ? '40% 60%' : '1fr';
       }}
+
+      let visibleCount = 0;
+      document.querySelectorAll('.news-card').forEach(card => {{
+        const reg = card.getAttribute('data-region');
+        const regionOk = currentRegion === 'all' || reg === currentRegion;
+        const textOk = !q || card.innerText.toLowerCase().includes(q);
+        const show = regionOk && textOk;
+        card.classList.toggle('hidden', !show);
+        if (show) visibleCount++;
+      }});
+
+      const leadOk = !q || lead.innerText.toLowerCase().includes(q);
+      lead.classList.toggle('hidden', !leadOk || currentRegion === 'india');
+      document.getElementById('empty-state').classList.toggle('hidden', visibleCount > 0 || (leadOk && currentRegion !== 'india'));
     }}
+
+    function openStoryModal(btn) {{
+      const card = btn.closest('.news-card');
+      const data = JSON.parse(card.getAttribute('data-story'));
+      const modalImg = document.getElementById('modal-img');
+      if (data.image) {{
+        modalImg.src = data.image;
+        modalImg.classList.remove('hidden');
+      }} else {{
+        modalImg.classList.add('hidden');
+      }}
+      document.getElementById('modal-kicker').textContent = data.tag + ' • ' + data.source;
+      document.getElementById('modal-title').textContent = data.title;
+      document.getElementById('modal-summary').textContent = data.summary;
+      document.getElementById('modal-link').href = data.link;
+      document.getElementById('story-modal').classList.add('open');
+    }}
+
+    function closeStoryModal() {{
+      document.getElementById('story-modal').classList.remove('open');
+    }}
+
+    document.addEventListener('keydown', (e) => {{ if (e.key === 'Escape') closeStoryModal(); }});
   </script>
 </body>
 </html>"""
@@ -776,19 +1061,19 @@ def main() -> None:
 
     date_str = datetime.now().strftime("%A, %B %d, %Y")
 
-    # 1. Tech / AI / Space / Business / Engineering (40% India = 10, 60% Global = 15)
+    # 1. Tech / AI / Space / Defence / Business / Engineering (40% India = 6, 60% Global = 9 -> 15 top stories)
     tech_india, tech_global = [], []
     for _ in range(3):
         seen_tech = set()
-        tech_india = fetch_stories(TECH_INDIA_FEEDS, 10, seen_tech)
-        tech_global = fetch_stories(TECH_GLOBAL_FEEDS, 15, seen_tech)
-        if len(tech_india) >= 8 and len(tech_global) >= 12:
+        tech_india = fetch_stories(TECH_INDIA_FEEDS, 6, seen_tech)
+        tech_global = fetch_stories(TECH_GLOBAL_FEEDS, 9, seen_tech)
+        if len(tech_india) >= 5 and len(tech_global) >= 8:
             break
         time.sleep(10)
 
     tech_email_html = build_email_broadsheet_html(
         masthead="THE FRONTIER CHRONICLE",
-        subtitle="AI &bull; Tech &bull; Space &bull; Business &bull; Engineering",
+        subtitle="AI &bull; Tech &bull; Space &bull; Defence &bull; Business &bull; Engineering",
         recipient=TECH_RECIPIENT_EMAIL,
         india_stories=tech_india,
         global_stories=tech_global,
@@ -797,7 +1082,7 @@ def main() -> None:
     )
     tech_interactive_html = build_interactive_threejs_html(
         masthead="THE FRONTIER CHRONICLE",
-        subtitle="AI &bull; Tech &bull; Space &bull; Business &bull; Engineering",
+        subtitle="AI &bull; Tech &bull; Space &bull; Defence &bull; Business &bull; Engineering",
         recipient=TECH_RECIPIENT_EMAIL,
         india_stories=tech_india,
         global_stories=tech_global,
@@ -807,13 +1092,13 @@ def main() -> None:
     tech_interactive_path = BASE_DIR / "latest_edition.html"
     tech_interactive_path.write_text(tech_interactive_html, encoding="utf-8")
 
-    # 2. Finance & Business (40% India = 10, 60% Global = 15)
+    # 2. Finance & Business (40% India = 6, 60% Global = 9 -> 15 top stories)
     fin_india, fin_global = [], []
     for _ in range(3):
         seen_fin = set()
-        fin_india = fetch_stories(FINANCE_INDIA_FEEDS, 10, seen_fin)
-        fin_global = fetch_stories(FINANCE_GLOBAL_FEEDS, 15, seen_fin)
-        if len(fin_india) >= 8 and len(fin_global) >= 12:
+        fin_india = fetch_stories(FINANCE_INDIA_FEEDS, 6, seen_fin)
+        fin_global = fetch_stories(FINANCE_GLOBAL_FEEDS, 9, seen_fin)
+        if len(fin_india) >= 5 and len(fin_global) >= 8:
             break
         time.sleep(10)
 
@@ -838,13 +1123,13 @@ def main() -> None:
     fin_interactive_path = BASE_DIR / "latest_finance_edition.html"
     fin_interactive_path.write_text(fin_interactive_html, encoding="utf-8")
 
-    # 3. Dad's Hindi Automobile & Defence Newspaper (40% India = 10, 60% Global = 15)
+    # 3. Dad's Hindi Automobile & Defence Newspaper (40% India = 6, 60% Global = 9 -> 15 top stories)
     dad_india, dad_global = [], []
     for _ in range(3):
         seen_dad = set()
-        dad_india = fetch_stories(AUTO_DEFENCE_INDIA_FEEDS, 10, seen_dad)
-        dad_global = fetch_stories(AUTO_DEFENCE_GLOBAL_FEEDS, 15, seen_dad)
-        if len(dad_india) >= 6 and len(dad_global) >= 10:
+        dad_india = fetch_stories(AUTO_DEFENCE_INDIA_FEEDS, 6, seen_dad)
+        dad_global = fetch_stories(AUTO_DEFENCE_GLOBAL_FEEDS, 9, seen_dad)
+        if len(dad_india) >= 5 and len(dad_global) >= 8:
             break
         time.sleep(10)
 
