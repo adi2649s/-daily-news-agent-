@@ -242,9 +242,67 @@ def fetch_stories(feeds: List[Tuple[str, str, str]], limit: int, seen_titles: se
 
 _SKIP_TAGS = {"script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg", "button"}
 _BOILERPLATE_RE = re.compile(
-    r"(cookie|subscribe|subscription|sign up|newsletter|all rights reserved|privacy policy|terms of use|advertisement|read more:|follow us|download the app|copyright \\d{4})",
+    r"(cookie|subscribe|subscription|sign up|newsletter|all rights reserved|privacy policy|terms of use|advertisement|read more:|follow us|download the app|copyright \d{4}|catch all the .* news|also read:|most read|trending now|apod science apod)",
     re.IGNORECASE,
 )
+
+
+def _split_into_paragraphs(text: str, max_chars: int = 1800) -> str:
+    cleaned = html.unescape(re.sub(r"<[^>]+>", " ", text or ""))
+    cleaned = re.sub(r"[ \t\r\f\v]+", " ", cleaned).strip()
+    raw_paras = [p.strip() for p in re.split(r"\n{2,}", cleaned) if len(p.strip()) >= 50]
+    if len(raw_paras) >= 2:
+        out: List[str] = []
+        total = 0
+        for p in raw_paras:
+            if len(out) >= 5 or (out and total + len(p) > max_chars):
+                break
+            out.append(p)
+            total += len(p)
+        return "\n\n".join(out)
+
+    # Single long block (common in JSON-LD articleBody): group every 2-3 sentences into paragraphs
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'“])", cleaned) if s.strip()]
+    if len(sentences) <= 2:
+        return cleaned[:max_chars]
+
+    out = []
+    buf: List[str] = []
+    total = 0
+    for s in sentences:
+        if total + len(s) > max_chars and out:
+            break
+        buf.append(s)
+        total += len(s)
+        if len(buf) >= 2 and sum(len(x) for x in buf) >= 220:
+            out.append(" ".join(buf))
+            buf = []
+            if len(out) >= 5:
+                break
+    if buf and len(out) < 5:
+        out.append(" ".join(buf))
+    return "\n\n".join(out)
+
+
+def _extract_jsonld_article_body(raw_html: str) -> Optional[str]:
+    blocks = re.findall(r"<script[^>]+application/ld\+json[^>]*>(.*?)</script>", raw_html, re.IGNORECASE | re.DOTALL)
+    for block in blocks:
+        try:
+            data = json.loads(block.strip())
+        except Exception:
+            continue
+        stack = [data]
+        while stack:
+            node = stack.pop(0)
+            if isinstance(node, list):
+                stack.extend(node)
+            elif isinstance(node, dict):
+                body = node.get("articleBody")
+                if isinstance(body, str) and len(body.strip()) >= 220:
+                    return body.strip()
+                if "@graph" in node and isinstance(node["@graph"], list):
+                    stack.extend(node["@graph"])
+    return None
 
 
 class _ArticleParagraphParser(HTMLParser):
@@ -277,7 +335,7 @@ class _ArticleParagraphParser(HTMLParser):
         if t in ("article", "main") and self._main_depth > 0:
             self._main_depth -= 1
         if t == "p" and self._in_p:
-            text = re.sub(r"\\s+", " ", "".join(self._buf)).strip()
+            text = re.sub(r"\s+", " ", "".join(self._buf)).strip()
             if text:
                 self.paragraphs.append((self._p_in_main, text))
             self._in_p = False
@@ -307,6 +365,12 @@ def fetch_article_detail(url: str, fallback: str) -> str:
     except Exception:
         return fallback
 
+    ld_body = _extract_jsonld_article_body(raw_html)
+    if ld_body:
+        formatted = _split_into_paragraphs(ld_body)
+        if len(formatted) >= max(220, len(fallback)):
+            return formatted
+
     parser = _ArticleParagraphParser()
     try:
         parser.feed(raw_html)
@@ -317,7 +381,9 @@ def fetch_article_detail(url: str, fallback: str) -> str:
         kept: List[str] = []
         seen: set = set()
         for p in items:
-            if len(p) < 55 or _BOILERPLATE_RE.search(p):
+            if len(p) < 65 or _BOILERPLATE_RE.search(p):
+                continue
+            if not re.search(r'[.!?…”’"\'\u0964]$', p):
                 continue
             key = p[:80].lower()
             if key in seen:
