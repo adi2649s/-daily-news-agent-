@@ -1270,117 +1270,130 @@ def send_email(recipient: str, subject: str, html_body: str, attachment_path: Pa
             time.sleep(15)
 
 
+def load_active_subscribers(only_email: str = "") -> Dict[str, List[str]]:
+    targets: Dict[str, List[str]] = {"tech": [], "finance": [], "auto_hindi": []}
+    sub_file = BASE_DIR / "subscribers.json"
+    only_norm = only_email.strip().lower()
+
+    if sub_file.exists():
+        try:
+            data = json.loads(sub_file.read_text(encoding="utf-8"))
+            for sub in data.get("subscribers", []):
+                if sub.get("status") != "active":
+                    continue
+                email = (sub.get("email") or "").strip()
+                if not email:
+                    continue
+                if only_norm and email.lower() != only_norm:
+                    continue
+                for ed in sub.get("editions", []):
+                    if ed in targets and email not in targets[ed]:
+                        targets[ed].append(email)
+            return targets
+        except Exception as exc:
+            logging.warning("Failed to parse subscribers.json (%s); falling back to .env recipients", exc)
+
+    defaults = {
+        "tech": TECH_RECIPIENT_EMAIL,
+        "finance": FINANCE_RECIPIENT_EMAIL,
+        "auto_hindi": DAD_RECIPIENT_EMAIL,
+    }
+    for ed, email in defaults.items():
+        if email and (not only_norm or email.lower() == only_norm):
+            targets[ed].append(email)
+    return targets
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run Daily Dual Newspaper Agent")
+    parser = argparse.ArgumentParser(description="Run Daily Triple Newspaper Agent")
     parser.add_argument("--preview", action="store_true", help="Generate HTML locally without sending email")
+    parser.add_argument("--only-email", default="", help="Dispatch only to a specific active subscriber email")
     args = parser.parse_args()
 
     date_str = datetime.now().strftime("%A, %B %d, %Y")
+    targets = load_active_subscribers(args.only_email)
+    build_all = not args.only_email
 
-    # 1. Tech / AI / Space / Defence / Business / Engineering (40% India = 6, 60% Global = 9 -> 15 top stories)
     tech_india, tech_global = [], []
-    for _ in range(3):
-        seen_tech = set()
-        tech_india = fetch_stories(TECH_INDIA_FEEDS, 6, seen_tech)
-        tech_global = fetch_stories(TECH_GLOBAL_FEEDS, 9, seen_tech)
-        if len(tech_india) >= 5 and len(tech_global) >= 8:
-            break
-        time.sleep(10)
-    enrich_stories_with_details(tech_india + tech_global)
-
-    tech_email_html = build_email_broadsheet_html(
-        masthead="THE FRONTIER CHRONICLE",
-        subtitle="AI • Tech • Space • Defence • Business • Engineering",
-        recipient=TECH_RECIPIENT_EMAIL,
-        india_stories=tech_india,
-        global_stories=tech_global,
-        date_str=date_str,
-        accent_color="#1b4965",
-    )
-    tech_interactive_html = build_interactive_threejs_html(
-        masthead="THE FRONTIER CHRONICLE",
-        subtitle="AI • Tech • Space • Defence • Business • Engineering",
-        recipient=TECH_RECIPIENT_EMAIL,
-        india_stories=tech_india,
-        global_stories=tech_global,
-        date_str=date_str,
-        accent_color="#1b4965",
-    )
     tech_interactive_path = BASE_DIR / "latest_edition.html"
-    tech_interactive_path.write_text(tech_interactive_html, encoding="utf-8")
+    if build_all or targets["tech"]:
+        for _ in range(3):
+            seen_tech = set()
+            tech_india = fetch_stories(TECH_INDIA_FEEDS, 6, seen_tech)
+            tech_global = fetch_stories(TECH_GLOBAL_FEEDS, 9, seen_tech)
+            if len(tech_india) >= 5 and len(tech_global) >= 8:
+                break
+            time.sleep(10)
+        enrich_stories_with_details(tech_india + tech_global)
+        tech_label = targets["tech"][0] if targets["tech"] else TECH_RECIPIENT_EMAIL
+        tech_interactive_path.write_text(
+            build_interactive_threejs_html(
+                masthead="THE FRONTIER CHRONICLE",
+                subtitle="AI • Tech • Space • Defence • Business • Engineering",
+                recipient=tech_label,
+                india_stories=tech_india,
+                global_stories=tech_global,
+                date_str=date_str,
+                accent_color="#1b4965",
+            ),
+            encoding="utf-8",
+        )
 
-    # 2. Finance & Business (40% India = 6, 60% Global = 9 -> 15 top stories)
     fin_india, fin_global = [], []
-    for _ in range(3):
-        seen_fin = set()
-        fin_india = fetch_stories(FINANCE_INDIA_FEEDS, 6, seen_fin)
-        fin_global = fetch_stories(FINANCE_GLOBAL_FEEDS, 9, seen_fin)
-        if len(fin_india) >= 5 and len(fin_global) >= 8:
-            break
-        time.sleep(10)
-    enrich_stories_with_details(fin_india + fin_global)
-
-    fin_email_html = build_email_broadsheet_html(
-        masthead="THE GLOBAL & INDIA FINANCIAL CHRONICLE",
-        subtitle="Global Markets • Corporate Finance • Indian Economy",
-        recipient=FINANCE_RECIPIENT_EMAIL,
-        india_stories=fin_india,
-        global_stories=fin_global,
-        date_str=date_str,
-        accent_color="#8b1e1e",
-    )
-    fin_interactive_html = build_interactive_threejs_html(
-        masthead="THE GLOBAL & INDIA FINANCIAL CHRONICLE",
-        subtitle="Global Markets • Corporate Finance • Indian Economy",
-        recipient=FINANCE_RECIPIENT_EMAIL,
-        india_stories=fin_india,
-        global_stories=fin_global,
-        date_str=date_str,
-        accent_color="#8b1e1e",
-    )
     fin_interactive_path = BASE_DIR / "latest_finance_edition.html"
-    fin_interactive_path.write_text(fin_interactive_html, encoding="utf-8")
+    if build_all or targets["finance"]:
+        for _ in range(3):
+            seen_fin = set()
+            fin_india = fetch_stories(FINANCE_INDIA_FEEDS, 6, seen_fin)
+            fin_global = fetch_stories(FINANCE_GLOBAL_FEEDS, 9, seen_fin)
+            if len(fin_india) >= 5 and len(fin_global) >= 8:
+                break
+            time.sleep(10)
+        enrich_stories_with_details(fin_india + fin_global)
+        fin_label = targets["finance"][0] if targets["finance"] else FINANCE_RECIPIENT_EMAIL
+        fin_interactive_path.write_text(
+            build_interactive_threejs_html(
+                masthead="THE GLOBAL & INDIA FINANCIAL CHRONICLE",
+                subtitle="Global Markets • Corporate Finance • Indian Economy",
+                recipient=fin_label,
+                india_stories=fin_india,
+                global_stories=fin_global,
+                date_str=date_str,
+                accent_color="#8b1e1e",
+            ),
+            encoding="utf-8",
+        )
 
-    # 3. Dad's Hindi Automobile & Defence Newspaper (40% India = 6, 60% Global = 9 -> 15 top stories)
     dad_india, dad_global = [], []
-    for _ in range(3):
-        seen_dad = set()
-        dad_india = fetch_stories(AUTO_DEFENCE_INDIA_FEEDS, 6, seen_dad)
-        dad_global = fetch_stories(AUTO_DEFENCE_GLOBAL_FEEDS, 9, seen_dad)
-        if len(dad_india) >= 5 and len(dad_global) >= 8:
-            break
-        time.sleep(10)
-
-    enrich_stories_with_details(dad_india + dad_global)
-    dad_india = translate_stories_to_hindi(dad_india)
-    dad_global = translate_stories_to_hindi(dad_global)
     hindi_date_str = format_hindi_date(datetime.now())
-
-    dad_email_html = build_email_broadsheet_html(
-        masthead="दैनिक ऑटो एवं रक्षा समाचार",
-        subtitle="ऑटोमोबाइल उद्योग • रक्षा क्षेत्र • भारत (40%) व विश्व (60%)",
-        recipient=DAD_RECIPIENT_EMAIL,
-        india_stories=dad_india,
-        global_stories=dad_global,
-        date_str=hindi_date_str,
-        accent_color="#2d5a27",
-        labels=HI_LABELS,
-    )
     dad_interactive_path = BASE_DIR / "latest_dad_edition.html"
-    dad_interactive_path.write_text(
-        build_interactive_threejs_html(
-            masthead="दैनिक ऑटो एवं रक्षा समाचार",
-            subtitle="ऑटोमोबाइल उद्योग • रक्षा क्षेत्र • भारत (40%) व विश्व (60%)",
-            recipient=DAD_RECIPIENT_EMAIL,
-            india_stories=dad_india,
-            global_stories=dad_global,
-            date_str=hindi_date_str,
-            accent_color="#2d5a27",
-            labels=HI_LABELS,
-            lang="hi",
-        ),
-        encoding="utf-8",
-    )
+    if build_all or targets["auto_hindi"]:
+        for _ in range(3):
+            seen_dad = set()
+            dad_india = fetch_stories(AUTO_DEFENCE_INDIA_FEEDS, 6, seen_dad)
+            dad_global = fetch_stories(AUTO_DEFENCE_GLOBAL_FEEDS, 9, seen_dad)
+            if len(dad_india) >= 5 and len(dad_global) >= 8:
+                break
+            time.sleep(10)
+
+        enrich_stories_with_details(dad_india + dad_global)
+        dad_india = translate_stories_to_hindi(dad_india)
+        dad_global = translate_stories_to_hindi(dad_global)
+        dad_label = targets["auto_hindi"][0] if targets["auto_hindi"] else DAD_RECIPIENT_EMAIL
+        dad_interactive_path.write_text(
+            build_interactive_threejs_html(
+                masthead="दैनिक ऑटो एवं रक्षा समाचार",
+                subtitle="ऑटोमोबाइल उद्योग • रक्षा क्षेत्र • भारत (40%) व विश्व (60%)",
+                recipient=dad_label,
+                india_stories=dad_india,
+                global_stories=dad_global,
+                date_str=hindi_date_str,
+                accent_color="#2d5a27",
+                labels=HI_LABELS,
+                lang="hi",
+            ),
+            encoding="utf-8",
+        )
 
     logging.info(
         "Compiled Tech (India=%d, Global=%d), Finance (India=%d, Global=%d), Dad Hindi Auto/Defence (India=%d, Global=%d)",
@@ -1391,14 +1404,45 @@ def main() -> None:
         logging.info("Preview mode active (no emails sent).")
         return
 
-    send_email(TECH_RECIPIENT_EMAIL, f"The Frontier Chronicle — {date_str}", tech_email_html, tech_interactive_path)
-    logging.info("Sent Tech broadsheet + Three.js interactive edition to %s", TECH_RECIPIENT_EMAIL)
+    for recip in targets["tech"]:
+        tech_email_html = build_email_broadsheet_html(
+            masthead="THE FRONTIER CHRONICLE",
+            subtitle="AI • Tech • Space • Defence • Business • Engineering",
+            recipient=recip,
+            india_stories=tech_india,
+            global_stories=tech_global,
+            date_str=date_str,
+            accent_color="#1b4965",
+        )
+        send_email(recip, f"The Frontier Chronicle — {date_str}", tech_email_html, tech_interactive_path)
+        logging.info("Sent Tech broadsheet + Three.js interactive edition to %s", recip)
 
-    send_email(FINANCE_RECIPIENT_EMAIL, f"The Global & India Financial Chronicle — {date_str}", fin_email_html, fin_interactive_path)
-    logging.info("Sent Finance broadsheet + Three.js interactive edition to %s", FINANCE_RECIPIENT_EMAIL)
+    for recip in targets["finance"]:
+        fin_email_html = build_email_broadsheet_html(
+            masthead="THE GLOBAL & INDIA FINANCIAL CHRONICLE",
+            subtitle="Global Markets • Corporate Finance • Indian Economy",
+            recipient=recip,
+            india_stories=fin_india,
+            global_stories=fin_global,
+            date_str=date_str,
+            accent_color="#8b1e1e",
+        )
+        send_email(recip, f"The Global & India Financial Chronicle — {date_str}", fin_email_html, fin_interactive_path)
+        logging.info("Sent Finance broadsheet + Three.js interactive edition to %s", recip)
 
-    send_email(DAD_RECIPIENT_EMAIL, f"दैनिक ऑटो एवं रक्षा समाचार — {hindi_date_str}", dad_email_html, dad_interactive_path)
-    logging.info("Sent Dad Hindi Auto & Defence edition to %s", DAD_RECIPIENT_EMAIL)
+    for recip in targets["auto_hindi"]:
+        dad_email_html = build_email_broadsheet_html(
+            masthead="दैनिक ऑटो एवं रक्षा समाचार",
+            subtitle="ऑटोमोबाइल उद्योग • रक्षा क्षेत्र • भारत (40%) व विश्व (60%)",
+            recipient=recip,
+            india_stories=dad_india,
+            global_stories=dad_global,
+            date_str=hindi_date_str,
+            accent_color="#2d5a27",
+            labels=HI_LABELS,
+        )
+        send_email(recip, f"दैनिक ऑटो एवं रक्षा समाचार — {hindi_date_str}", dad_email_html, dad_interactive_path)
+        logging.info("Sent Dad Hindi Auto & Defence edition to %s", recip)
 
 
 if __name__ == "__main__":
