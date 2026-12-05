@@ -27,4 +27,5 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           TECH_RECIPIENT_EMAIL: adityasinghchauhan891@gmail.com
           FINANCE_RECIPIENT_EMAIL: jainmannika245@gmail.com
+          DAD_RECIPIENT_EMAIL: tngdgm@gmail.com
         run: python news_agent.py

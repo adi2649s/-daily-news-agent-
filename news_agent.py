@@ -10,12 +10,15 @@ Daily Dual Newspaper Agent (Broadsheet + Three.js Interactive Edition)
 
 import argparse
 import html
+import json
 import logging
 import os
 import re
 import smtplib
 import sys
 import time
+import urllib.parse
+import urllib.request
 from datetime import datetime
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
@@ -24,6 +27,32 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import feedparser
+
+from hindi_edition import (
+    AUTO_DEFENCE_GLOBAL_FEEDS,
+    AUTO_DEFENCE_INDIA_FEEDS,
+    HI_LABELS,
+    format_hindi_date,
+    translate_stories_to_hindi,
+)
+
+EN_LABELS = {
+    "date": "DATE",
+    "coverage": "COVERAGE",
+    "india_short": "INDIA",
+    "global_short": "GLOBAL",
+    "edition": "EDITION",
+    "stories": "STORIES",
+    "interactive_note": "Interactive 3D Edition Attached: Open the attached .html newspaper file in your browser for the full Three.js 3D animated broadsheet experience.",
+    "lead_kicker": "FRONT PAGE LEAD",
+    "read_more": "READ DISPATCH",
+    "continue_reading": "CONTINUE READING",
+    "india_desk": "India Desk",
+    "global_desk": "Global Desk",
+    "all_btn": "All",
+    "footer": "Automated 8:00 AM IST Broadsheet",
+    "prepared_for": "Prepared for",
+}
 
 BASE_DIR = Path(__file__).resolve().parent
 LOG_DIR = BASE_DIR / "logs"
@@ -54,6 +83,7 @@ load_dotenv(BASE_DIR / ".env")
 
 TECH_RECIPIENT_EMAIL = os.getenv("TECH_RECIPIENT_EMAIL", "adityasinghchauhan891@gmail.com").strip()
 FINANCE_RECIPIENT_EMAIL = os.getenv("FINANCE_RECIPIENT_EMAIL", "jainmannika245@gmail.com").strip()
+DAD_RECIPIENT_EMAIL = os.getenv("DAD_RECIPIENT_EMAIL", "tngdgm@gmail.com").strip()
 SENDER_EMAIL = os.getenv("GMAIL_SENDER_EMAIL", "").strip()
 GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
 
@@ -192,7 +222,9 @@ def build_email_broadsheet_html(
     global_stories: List[Dict],
     date_str: str,
     accent_color: str,
+    labels: Optional[Dict[str, str]] = None,
 ) -> str:
+    labels = labels or EN_LABELS
     total = len(india_stories) + len(global_stories)
     lead = global_stories[0] if global_stories else india_stories[0]
     other_global = global_stories[1:] if global_stories else []
@@ -214,7 +246,7 @@ def build_email_broadsheet_html(
             {html.escape(item['summary'])}
           </p>
           <a href="{html.escape(item['link'])}" style="font-size:11px; font-weight:bold; color:{accent_color}; text-decoration:none; font-family:Arial,sans-serif;">
-            READ DISPATCH &rarr;
+            {html.escape(labels['read_more'])} &rarr;
           </a>
         </div>
         """
@@ -228,7 +260,7 @@ def build_email_broadsheet_html(
 
     return f"""<!DOCTYPE html>
 <html>
-<body style="margin:0; padding:0; background:#e7e0d3; font-family:Georgia,'Times New Roman',serif;">
+<body style="margin:0; padding:0; background:#e7e0d3; font-family:Georgia,'Noto Sans Devanagari','Times New Roman',serif;">
   <div style="max-width:780px; margin:20px auto; background:#f7f3ea; border:2px solid #222222; padding:24px 28px;">
     <!-- Newspaper Masthead -->
     <div style="text-align:center; border-bottom:4px double #141414; padding-bottom:12px; margin-bottom:14px;">
@@ -240,22 +272,22 @@ def build_email_broadsheet_html(
       </h1>
       <table width="100%" cellpadding="4" cellspacing="0" style="border-top:1px solid #141414; border-bottom:1px solid #141414; font-family:Arial,sans-serif; font-size:11px; color:#333;">
         <tr>
-          <td align="left"><b>DATE:</b> {html.escape(date_str)}</td>
-          <td align="center"><b>COVERAGE:</b> 40% INDIA ({len(india_stories)}) &bull; 60% GLOBAL ({len(global_stories)})</td>
-          <td align="right"><b>EDITION:</b> {total} STORIES</td>
+          <td align="left"><b>{html.escape(labels['date'])}:</b> {html.escape(date_str)}</td>
+          <td align="center"><b>{html.escape(labels['coverage'])}:</b> 40% {html.escape(labels['india_short'])} ({len(india_stories)}) &bull; 60% {html.escape(labels['global_short'])} ({len(global_stories)})</td>
+          <td align="right"><b>{html.escape(labels['edition'])}:</b> {total} {html.escape(labels['stories'])}</td>
         </tr>
       </table>
     </div>
 
     <div style="background:#efe8da; border:1px solid #d0c7b7; padding:9px 14px; margin-bottom:18px; font-family:Arial,sans-serif; font-size:12px; color:#2b2b2b;">
-      <b>Interactive 3D Edition Attached:</b> Open the attached <code>.html</code> newspaper file in your browser for the full Three.js 3D animated broadsheet experience.
+      {html.escape(labels['interactive_note'])}
     </div>
 
     <!-- Lead Banner Story -->
     <div style="padding-bottom:16px; margin-bottom:20px; border-bottom:2px solid #141414;">
       {lead_img}
       <div style="font-size:11px; text-transform:uppercase; letter-spacing:1.3px; color:{accent_color}; font-weight:bold; font-family:Arial,sans-serif;">
-        FRONT PAGE LEAD &bull; {html.escape(lead['tag'])} &bull; {html.escape(lead['source'])}
+        {html.escape(labels['lead_kicker'])} &bull; {html.escape(lead['tag'])} &bull; {html.escape(lead['source'])}
       </div>
       <h2 style="margin:6px 0 8px 0; font-size:25px; line-height:1.2; color:#111111;">
         <a href="{html.escape(lead['link'])}" style="color:#111111; text-decoration:none;">{html.escape(lead['title'])}</a>
@@ -264,7 +296,7 @@ def build_email_broadsheet_html(
         {html.escape(lead['summary'])}
       </p>
       <a href="{html.escape(lead['link'])}" style="font-size:12px; color:{accent_color}; font-weight:bold; text-decoration:none; font-family:Arial,sans-serif;">
-        CONTINUE READING &rarr;
+        {html.escape(labels['continue_reading'])} &rarr;
       </a>
     </div>
 
@@ -273,13 +305,13 @@ def build_email_broadsheet_html(
       <tr valign="top">
         <td width="40%" style="padding-right:16px; border-right:1px solid #bfb6a6;">
           <h2 style="font-size:13px; text-transform:uppercase; letter-spacing:1.5px; color:#ffffff; background:{accent_color}; padding:6px 10px; margin:0 0 14px 0; font-family:Arial,sans-serif;">
-            India Desk (40% &bull; {len(india_stories)} Stories)
+            {html.escape(labels['india_desk'])} (40% &bull; {len(india_stories)})
           </h2>
           {india_col}
         </td>
         <td width="60%" style="padding-left:16px;">
           <h2 style="font-size:13px; text-transform:uppercase; letter-spacing:1.5px; color:#ffffff; background:#1c1c1c; padding:6px 10px; margin:0 0 14px 0; font-family:Arial,sans-serif;">
-            Global Desk (60% &bull; {len(global_stories)} Stories)
+            {html.escape(labels['global_desk'])} (60% &bull; {len(global_stories)})
           </h2>
           {global_col}
         </td>
@@ -287,7 +319,7 @@ def build_email_broadsheet_html(
     </table>
 
     <div style="text-align:center; font-size:11px; color:#666666; margin-top:20px; padding-top:12px; border-top:3px double #141414; font-family:Arial,sans-serif;">
-      Prepared for {html.escape(recipient)} &bull; Automated 8:00 AM IST Broadsheet
+      {html.escape(labels['prepared_for'])}: {html.escape(recipient)} &bull; {html.escape(labels['footer'])}
     </div>
   </div>
 </body>
@@ -302,7 +334,10 @@ def build_interactive_threejs_html(
     global_stories: List[Dict],
     date_str: str,
     accent_color: str,
+    labels: Optional[Dict[str, str]] = None,
+    lang: str = "en",
 ) -> str:
+    labels = labels or EN_LABELS
     total = len(india_stories) + len(global_stories)
     lead = global_stories[0] if global_stories else india_stories[0]
     other_global = global_stories[1:] if global_stories else []
@@ -317,7 +352,7 @@ def build_interactive_threejs_html(
           <div class="kicker">{html.escape(item['tag'])} &bull; {html.escape(item['source'])}</div>
           <h3><a href="{html.escape(item['link'])}" target="_blank" rel="noopener">{html.escape(item['title'])}</a></h3>
           <p>{html.escape(item['summary'])}</p>
-          <a class="read-more" href="{html.escape(item['link'])}" target="_blank" rel="noopener">Read Full Dispatch &rarr;</a>
+          <a class="read-more" href="{html.escape(item['link'])}" target="_blank" rel="noopener">{html.escape(labels['read_more'])} &rarr;</a>
         </article>
         """
 
@@ -326,7 +361,7 @@ def build_interactive_threejs_html(
     lead_img = f'<img class="lead-img" src="{html.escape(lead["image"])}" alt="" />' if lead.get("image") else ""
 
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{html.escape(lang)}">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -345,7 +380,7 @@ def build_interactive_threejs_html(
     margin: 0;
     background: #dcd3c2;
     color: var(--ink);
-    font-family: Georgia, "Times New Roman", serif;
+    font-family: Georgia, "Noto Sans Devanagari", "Times New Roman", serif;
   }}
   .hero-canvas-wrap {{
     position: relative;
@@ -566,37 +601,37 @@ def build_interactive_threejs_html(
     <div class="masthead-overlay">
       <div class="sub">{html.escape(subtitle)}</div>
       <h1>{html.escape(masthead)}</h1>
-      <div class="meta">{html.escape(date_str)} &bull; Interactive Broadsheet for {html.escape(recipient)}</div>
+      <div class="meta">{html.escape(date_str)} &bull; {html.escape(labels['prepared_for'])}: {html.escape(recipient)}</div>
     </div>
   </header>
 
   <main class="paper-sheet">
     <div class="edition-bar">
-      <div><strong>EDITION:</strong> {total} Stories &bull; <strong>40% India ({len(india_stories)})</strong> / <strong>60% Global ({len(global_stories)})</strong></div>
+      <div><strong>{html.escape(labels['edition'])}:</strong> {total} {html.escape(labels['stories'])} &bull; <strong>40% {html.escape(labels['india_short'])} ({len(india_stories)})</strong> / <strong>60% {html.escape(labels['global_short'])} ({len(global_stories)})</strong></div>
       <div class="filter-bar">
-        <button class="filter-btn active" onclick="filterRegion('all', this)">All ({total})</button>
-        <button class="filter-btn" onclick="filterRegion('india', this)">India Desk 40% ({len(india_stories)})</button>
-        <button class="filter-btn" onclick="filterRegion('global', this)">Global Desk 60% ({len(global_stories)})</button>
+        <button class="filter-btn active" onclick="filterRegion('all', this)">{html.escape(labels['all_btn'])} ({total})</button>
+        <button class="filter-btn" onclick="filterRegion('india', this)">{html.escape(labels['india_desk'])} 40% ({len(india_stories)})</button>
+        <button class="filter-btn" onclick="filterRegion('global', this)">{html.escape(labels['global_desk'])} 60% ({len(global_stories)})</button>
       </div>
     </div>
 
     <section class="lead-story reveal visible">
       {lead_img}
       <div class="lead-text">
-        <div class="kicker">Front Page Lead &bull; {html.escape(lead['tag'])} &bull; {html.escape(lead['source'])}</div>
+        <div class="kicker">{html.escape(labels['lead_kicker'])} &bull; {html.escape(lead['tag'])} &bull; {html.escape(lead['source'])}</div>
         <h2><a href="{html.escape(lead['link'])}" target="_blank" rel="noopener">{html.escape(lead['title'])}</a></h2>
         <p>{html.escape(lead['summary'])}</p>
-        <a class="read-more" href="{html.escape(lead['link'])}" target="_blank" rel="noopener">Read Full Report &rarr;</a>
+        <a class="read-more" href="{html.escape(lead['link'])}" target="_blank" rel="noopener">{html.escape(labels['continue_reading'])} &rarr;</a>
       </div>
     </section>
 
     <section class="broadsheet-grid" id="broadsheet-grid">
       <div class="col-india" id="col-india">
-        <h2 class="col-header">India Desk &bull; 40% Coverage ({len(india_stories)} Stories)</h2>
+        <h2 class="col-header">{html.escape(labels['india_desk'])} &bull; 40% ({len(india_stories)} {html.escape(labels['stories'])})</h2>
         {india_cards}
       </div>
       <div class="col-global" id="col-global">
-        <h2 class="col-header">Global Desk &bull; 60% Coverage ({len(global_stories)} Stories)</h2>
+        <h2 class="col-header">{html.escape(labels['global_desk'])} &bull; 60% ({len(global_stories)} {html.escape(labels['stories'])})</h2>
         <div class="global-subgrid">
           {global_cards}
         </div>
@@ -803,9 +838,49 @@ def main() -> None:
     fin_interactive_path = BASE_DIR / "latest_finance_edition.html"
     fin_interactive_path.write_text(fin_interactive_html, encoding="utf-8")
 
+    # 3. Dad's Hindi Automobile & Defence Newspaper (40% India = 10, 60% Global = 15)
+    dad_india, dad_global = [], []
+    for _ in range(3):
+        seen_dad = set()
+        dad_india = fetch_stories(AUTO_DEFENCE_INDIA_FEEDS, 10, seen_dad)
+        dad_global = fetch_stories(AUTO_DEFENCE_GLOBAL_FEEDS, 15, seen_dad)
+        if len(dad_india) >= 6 and len(dad_global) >= 10:
+            break
+        time.sleep(10)
+
+    dad_india = translate_stories_to_hindi(dad_india)
+    dad_global = translate_stories_to_hindi(dad_global)
+    hindi_date_str = format_hindi_date(datetime.now())
+
+    dad_email_html = build_email_broadsheet_html(
+        masthead="दैनिक ऑटो एवं रक्षा समाचार",
+        subtitle="ऑटोमोबाइल उद्योग • रक्षा क्षेत्र • भारत (40%) व विश्व (60%)",
+        recipient=DAD_RECIPIENT_EMAIL,
+        india_stories=dad_india,
+        global_stories=dad_global,
+        date_str=hindi_date_str,
+        accent_color="#2d5a27",
+        labels=HI_LABELS,
+    )
+    dad_interactive_path = BASE_DIR / "latest_dad_edition.html"
+    dad_interactive_path.write_text(
+        build_interactive_threejs_html(
+            masthead="दैनिक ऑटो एवं रक्षा समाचार",
+            subtitle="ऑटोमोबाइल उद्योग • रक्षा क्षेत्र • भारत (40%) व विश्व (60%)",
+            recipient=DAD_RECIPIENT_EMAIL,
+            india_stories=dad_india,
+            global_stories=dad_global,
+            date_str=hindi_date_str,
+            accent_color="#2d5a27",
+            labels=HI_LABELS,
+            lang="hi",
+        ),
+        encoding="utf-8",
+    )
+
     logging.info(
-        "Compiled Tech (India=%d, Global=%d) & Finance (India=%d, Global=%d)",
-        len(tech_india), len(tech_global), len(fin_india), len(fin_global),
+        "Compiled Tech (India=%d, Global=%d), Finance (India=%d, Global=%d), Dad Hindi Auto/Defence (India=%d, Global=%d)",
+        len(tech_india), len(tech_global), len(fin_india), len(fin_global), len(dad_india), len(dad_global),
     )
 
     if args.preview or not GMAIL_APP_PASSWORD or not SENDER_EMAIL:
@@ -817,6 +892,9 @@ def main() -> None:
 
     send_email(FINANCE_RECIPIENT_EMAIL, f"The Global & India Financial Chronicle — {date_str}", fin_email_html, fin_interactive_path)
     logging.info("Sent Finance broadsheet + Three.js interactive edition to %s", FINANCE_RECIPIENT_EMAIL)
+
+    send_email(DAD_RECIPIENT_EMAIL, f"दैनिक ऑटो एवं रक्षा समाचार — {hindi_date_str}", dad_email_html, dad_interactive_path)
+    logging.info("Sent Dad Hindi Auto & Defence edition to %s", DAD_RECIPIENT_EMAIL)
 
 
 if __name__ == "__main__":
