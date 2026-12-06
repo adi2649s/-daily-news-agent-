@@ -310,17 +310,23 @@ def fetch_stories(
                     "published": published,
                     "author": author,
                     "image": extract_image_url(entry),
+                    "_ts": ts,
                 })
             if not progressed:
                 break
             idx += 1
 
-    # Pass 1: fresh (<48h) & unseen; Pass 2: older unseen; Pass 3: backfill if feeds lack new items
-    _collect(skip_history=True, max_age_hours=48)
+    # Pass 1: last 24h & unseen; Pass 2: 48h & unseen; Pass 3: older unseen; Pass 4: backfill
+    _collect(skip_history=True, max_age_hours=24)
+    if len(stories) < limit:
+        _collect(skip_history=True, max_age_hours=48)
     if len(stories) < limit:
         _collect(skip_history=True, max_age_hours=None)
     if len(stories) < limit:
         _collect(skip_history=False, max_age_hours=None)
+    stories.sort(key=lambda s: s.get("_ts", 0.0), reverse=True)
+    for s in stories:
+        s.pop("_ts", None)
     return stories
 
 
