@@ -10,6 +10,7 @@ Daily Triple Newspaper Agent (Broadsheet + Three.js Interactive Edition)
 """
 
 import argparse
+import calendar
 import html
 import json
 import logging
@@ -213,6 +214,16 @@ def save_sent_history(stories: List[Dict], max_age_days: int = 7) -> None:
     SENT_HISTORY_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def _entry_timestamp(entry: Dict) -> float:
+    pub_struct = entry.get("published_parsed") or entry.get("updated_parsed")
+    if pub_struct:
+        try:
+            return float(calendar.timegm(pub_struct))
+        except Exception:
+            return 0.0
+    return 0.0
+
+
 def fetch_stories(
     feeds: List[Tuple[str, str, str]],
     limit: int,
@@ -221,18 +232,21 @@ def fetch_stories(
 ) -> List[Dict]:
     stories: List[Dict] = []
     history_seen = history_seen or set()
-    # Round-robin across feeds so we get diverse sources
+    now_ts = time.time()
+    # Round-robin across feeds so we get diverse sources, sorted newest-first per feed
     parsed_feeds = []
     for source_name, url, tag in feeds:
         try:
             parsed = feedparser.parse(url)
             if parsed.entries:
-                parsed_feeds.append((source_name, tag, parsed.entries))
+                sorted_entries = sorted(parsed.entries, key=_entry_timestamp, reverse=True)
+                parsed_feeds.append((source_name, tag, sorted_entries))
         except Exception as exc:
             logging.warning("Failed to fetch %s: %s", source_name, exc)
 
-    def _collect(skip_history: bool) -> None:
+    def _collect(skip_history: bool, max_age_hours: Optional[int] = None) -> None:
         idx = 0
+        cutoff_ts = (now_ts - max_age_hours * 3600) if max_age_hours is not None else None
         while len(stories) < limit and parsed_feeds:
             progressed = False
             for source_name, tag, entries in parsed_feeds:
@@ -250,6 +264,9 @@ def fetch_stories(
                 if title_key in seen_titles:
                     continue
                 if skip_history and (link in history_seen or title_key in history_seen):
+                    continue
+                ts = _entry_timestamp(entry)
+                if cutoff_ts is not None and ts > 0 and ts < cutoff_ts:
                     continue
 
                 raw_summary = clean_html_text(entry.get("summary") or entry.get("description") or "")
@@ -285,10 +302,12 @@ def fetch_stories(
                 break
             idx += 1
 
-    # Pass 1: strictly unseen stories; Pass 2: backfill only if feeds lack enough new items
-    _collect(skip_history=True)
+    # Pass 1: fresh (<48h) & unseen; Pass 2: older unseen; Pass 3: backfill if feeds lack new items
+    _collect(skip_history=True, max_age_hours=48)
     if len(stories) < limit:
-        _collect(skip_history=False)
+        _collect(skip_history=True, max_age_hours=None)
+    if len(stories) < limit:
+        _collect(skip_history=False, max_age_hours=None)
     return stories
 
 
@@ -398,7 +417,25 @@ class _ArticleParagraphParser(HTMLParser):
             self._buf.append(data)
 
 
-def fetch_article_detail(url: str, fallback: str) -> str:
+def _extract_og_image(raw_html: str, page_url: str) -> Optional[str]:
+    for pattern in (
+        r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
+        r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)["\']',
+    ):
+        m = re.search(pattern, raw_html, re.IGNORECASE)
+        if m:
+            cand = html.unescape(m.group(1).strip())
+            if cand.startswith("//"):
+                cand = "https:" + cand
+            elif cand.startswith("/"):
+                cand = urllib.parse.urljoin(page_url, cand)
+            if cand.startswith("http"):
+                return cand
+    return None
+
+
+def fetch_article_detail_and_image(url: str, fallback: str) -> Tuple[str, Optional[str]]:
     req = urllib.request.Request(
         url,
         headers={
@@ -411,23 +448,25 @@ def fetch_article_detail(url: str, fallback: str) -> str:
         with urllib.request.urlopen(req, timeout=6) as resp:
             ctype = resp.headers.get("Content-Type", "")
             if "html" not in ctype.lower() and ctype:
-                return fallback
+                return fallback, None
             charset = resp.headers.get_content_charset() or "utf-8"
             raw_html = resp.read(512_000).decode(charset, errors="replace")
     except Exception:
-        return fallback
+        return fallback, None
+
+    og_img = _extract_og_image(raw_html, url)
 
     ld_body = _extract_jsonld_article_body(raw_html)
     if ld_body:
         formatted = _split_into_paragraphs(ld_body)
         if len(formatted) >= max(220, len(fallback)):
-            return formatted
+            return formatted, og_img
 
     parser = _ArticleParagraphParser()
     try:
         parser.feed(raw_html)
     except Exception:
-        return fallback
+        return fallback, og_img
 
     def filter_paras(items: List[str]) -> List[str]:
         kept: List[str] = []
@@ -447,7 +486,7 @@ def fetch_article_detail(url: str, fallback: str) -> str:
     main_paras = filter_paras([txt for in_main, txt in parser.paragraphs if in_main])
     chosen = main_paras if len(main_paras) >= 2 else filter_paras([txt for _, txt in parser.paragraphs])
     if not chosen:
-        return fallback
+        return fallback, og_img
 
     out: List[str] = []
     total_len = 0
@@ -459,8 +498,13 @@ def fetch_article_detail(url: str, fallback: str) -> str:
 
     joined = "\n\n".join(out)
     if len(joined) < max(200, len(fallback)):
-        return fallback
-    return joined
+        return fallback, og_img
+    return joined, og_img
+
+
+def fetch_article_detail(url: str, fallback: str) -> str:
+    detail, _ = fetch_article_detail_and_image(url, fallback)
+    return detail
 
 
 def enrich_stories_with_details(stories: List[Dict]) -> None:
@@ -469,9 +513,11 @@ def enrich_stories_with_details(stories: List[Dict]) -> None:
 
     def _enrich(item: Dict) -> None:
         fallback = item.get("full_summary") or item.get("summary") or ""
-        detail = fetch_article_detail(item["link"], fallback)
+        detail, og_img = fetch_article_detail_and_image(item["link"], fallback)
         item["full_summary"] = detail
         item["read_time"] = max(1, round(len(detail.split()) / 180))
+        if not item.get("image") and og_img:
+            item["image"] = og_img
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(_enrich, stories))
@@ -624,7 +670,7 @@ def build_interactive_threejs_html(
     def interactive_card(item: Dict, region: str, idx: int) -> str:
         img_tag = ""
         if item.get("image"):
-            img_tag = f'<div class="img-wrap"><img class="story-img" src="{html.escape(item["image"])}" alt="" loading="lazy" /></div>'
+            img_tag = f'<div class="img-wrap"><img class="story-img" src="{html.escape(item["image"])}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="var w=this.parentElement;if(w)w.style.display=\'none\';" /></div>'
         payload = story_payload(item, region)
         delay = min(idx * 55, 360)
         return f"""
@@ -644,7 +690,7 @@ def build_interactive_threejs_html(
     global_cards = "".join(interactive_card(s, "global", i) for i, s in enumerate(other_global))
     lead_region = "global" if global_stories else "india"
     lead_payload = story_payload(lead, lead_region)
-    lead_img = f'<div class="lead-img-wrap"><img class="lead-img" src="{html.escape(lead["image"])}" alt="" /></div>' if lead.get("image") else ""
+    lead_img = f'<div class="lead-img-wrap"><img class="lead-img" src="{html.escape(lead["image"])}" alt="" referrerpolicy="no-referrer" onerror="var w=this.parentElement;if(w)w.style.display=\'none\';" /></div>' if lead.get("image") else ""
 
     return f"""<!DOCTYPE html>
 <html lang="{html.escape(lang)}">
