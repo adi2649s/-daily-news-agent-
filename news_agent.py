@@ -316,8 +316,10 @@ def fetch_stories(
                 break
             idx += 1
 
-    # Pass 1: last 24h & unseen; Pass 2: 48h & unseen; Pass 3: older unseen; Pass 4: backfill
-    _collect(skip_history=True, max_age_hours=24)
+    # Pass 1: last 12h & unseen; Pass 2: 24h; Pass 3: 48h; Pass 4: older unseen; Pass 5: backfill
+    _collect(skip_history=True, max_age_hours=12)
+    if len(stories) < limit:
+        _collect(skip_history=True, max_age_hours=24)
     if len(stories) < limit:
         _collect(skip_history=True, max_age_hours=48)
     if len(stories) < limit:
