@@ -21,6 +21,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Restore sent story history
+        uses: actions/cache@v4
+        with:
+          path: sent_history.json
+          key: sent-history-${{ github.run_id }}
+          restore-keys: |
+            sent-history-
+
       - name: Run newspaper agent
         env:
           GMAIL_SENDER_EMAIL: ${{ secrets.GMAIL_SENDER_EMAIL }}

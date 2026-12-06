@@ -179,8 +179,48 @@ def extract_image_url(entry: Dict) -> Optional[str]:
     return None
 
 
-def fetch_stories(feeds: List[Tuple[str, str, str]], limit: int, seen_titles: set) -> List[Dict]:
+SENT_HISTORY_FILE = BASE_DIR / "sent_history.json"
+
+
+def load_sent_history(max_age_days: int = 7) -> set:
+    if not SENT_HISTORY_FILE.exists():
+        return set()
+    cutoff = time.time() - max_age_days * 86400
+    try:
+        data = json.loads(SENT_HISTORY_FILE.read_text(encoding="utf-8"))
+        return {k for k, ts in data.items() if isinstance(ts, (int, float)) and ts >= cutoff}
+    except Exception:
+        return set()
+
+
+def save_sent_history(stories: List[Dict], max_age_days: int = 7) -> None:
+    now = time.time()
+    cutoff = now - max_age_days * 86400
+    data: Dict[str, float] = {}
+    if SENT_HISTORY_FILE.exists():
+        try:
+            raw = json.loads(SENT_HISTORY_FILE.read_text(encoding="utf-8"))
+            data = {k: ts for k, ts in raw.items() if isinstance(ts, (int, float)) and ts >= cutoff}
+        except Exception:
+            data = {}
+    for item in stories:
+        link = (item.get("link") or "").strip()
+        title = (item.get("title") or "").strip().lower()
+        if link:
+            data[link] = now
+        if title:
+            data[title] = now
+    SENT_HISTORY_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def fetch_stories(
+    feeds: List[Tuple[str, str, str]],
+    limit: int,
+    seen_titles: set,
+    history_seen: Optional[set] = None,
+) -> List[Dict]:
     stories: List[Dict] = []
+    history_seen = history_seen or set()
     # Round-robin across feeds so we get diverse sources
     parsed_feeds = []
     for source_name, url, tag in feeds:
@@ -191,52 +231,64 @@ def fetch_stories(feeds: List[Tuple[str, str, str]], limit: int, seen_titles: se
         except Exception as exc:
             logging.warning("Failed to fetch %s: %s", source_name, exc)
 
-    idx = 0
-    while len(stories) < limit and parsed_feeds:
-        progressed = False
-        for source_name, tag, entries in parsed_feeds:
-            if len(stories) >= limit:
+    def _collect(skip_history: bool) -> None:
+        idx = 0
+        while len(stories) < limit and parsed_feeds:
+            progressed = False
+            for source_name, tag, entries in parsed_feeds:
+                if len(stories) >= limit:
+                    break
+                if idx >= len(entries):
+                    continue
+                entry = entries[idx]
+                progressed = True
+                title = clean_html_text(entry.get("title") or "")
+                link = (entry.get("link") or "").strip()
+                if not title or not link:
+                    continue
+                title_key = title.lower()
+                if title_key in seen_titles:
+                    continue
+                if skip_history and (link in history_seen or title_key in history_seen):
+                    continue
+
+                raw_summary = clean_html_text(entry.get("summary") or entry.get("description") or "")
+                content_val = ""
+                if isinstance(entry.get("content"), list) and entry["content"]:
+                    content_val = clean_html_text(entry["content"][0].get("value") or "")
+                full_text = content_val if len(content_val) > len(raw_summary) else raw_summary
+                full_summary = full_text[:1200] + ("..." if len(full_text) > 1200 else "")
+
+                pub_struct = entry.get("published_parsed") or entry.get("updated_parsed")
+                if pub_struct:
+                    try:
+                        published = time.strftime("%b %d, %Y • %I:%M %p", pub_struct)
+                    except Exception:
+                        published = ""
+                else:
+                    published = clean_html_text(entry.get("published") or entry.get("updated") or "")[:32]
+                author = clean_html_text(entry.get("author") or "")[:60]
+
+                seen_titles.add(title_key)
+                stories.append({
+                    "source": source_name,
+                    "tag": tag,
+                    "title": title,
+                    "link": link,
+                    "summary": raw_summary[:280] + ("..." if len(raw_summary) > 280 else ""),
+                    "full_summary": full_summary,
+                    "published": published,
+                    "author": author,
+                    "image": extract_image_url(entry),
+                })
+            if not progressed:
                 break
-            if idx >= len(entries):
-                continue
-            entry = entries[idx]
-            progressed = True
-            title = clean_html_text(entry.get("title") or "")
-            link = (entry.get("link") or "").strip()
-            raw_summary = clean_html_text(entry.get("summary") or entry.get("description") or "")
-            content_val = ""
-            if isinstance(entry.get("content"), list) and entry["content"]:
-                content_val = clean_html_text(entry["content"][0].get("value") or "")
-            full_text = content_val if len(content_val) > len(raw_summary) else raw_summary
-            full_summary = full_text[:1200] + ("..." if len(full_text) > 1200 else "")
+            idx += 1
 
-            pub_struct = entry.get("published_parsed") or entry.get("updated_parsed")
-            if pub_struct:
-                try:
-                    published = time.strftime("%b %d, %Y • %I:%M %p", pub_struct)
-                except Exception:
-                    published = ""
-            else:
-                published = clean_html_text(entry.get("published") or entry.get("updated") or "")[:32]
-            author = clean_html_text(entry.get("author") or "")[:60]
-
-            if not title or not link or title.lower() in seen_titles:
-                continue
-            seen_titles.add(title.lower())
-            stories.append({
-                "source": source_name,
-                "tag": tag,
-                "title": title,
-                "link": link,
-                "summary": raw_summary[:280] + ("..." if len(raw_summary) > 280 else ""),
-                "full_summary": full_summary,
-                "published": published,
-                "author": author,
-                "image": extract_image_url(entry),
-            })
-        if not progressed:
-            break
-        idx += 1
+    # Pass 1: strictly unseen stories; Pass 2: backfill only if feeds lack enough new items
+    _collect(skip_history=True)
+    if len(stories) < limit:
+        _collect(skip_history=False)
     return stories
 
 
@@ -1313,14 +1365,15 @@ def main() -> None:
     date_str = datetime.now().strftime("%A, %B %d, %Y")
     targets = load_active_subscribers(args.only_email)
     build_all = not args.only_email
+    history_seen = load_sent_history()
 
     tech_india, tech_global = [], []
     tech_interactive_path = BASE_DIR / "latest_edition.html"
     if build_all or targets["tech"]:
         for _ in range(3):
             seen_tech = set()
-            tech_india = fetch_stories(TECH_INDIA_FEEDS, 6, seen_tech)
-            tech_global = fetch_stories(TECH_GLOBAL_FEEDS, 9, seen_tech)
+            tech_india = fetch_stories(TECH_INDIA_FEEDS, 6, seen_tech, history_seen=history_seen)
+            tech_global = fetch_stories(TECH_GLOBAL_FEEDS, 9, seen_tech, history_seen=history_seen)
             if len(tech_india) >= 5 and len(tech_global) >= 8:
                 break
             time.sleep(10)
@@ -1344,8 +1397,8 @@ def main() -> None:
     if build_all or targets["finance"]:
         for _ in range(3):
             seen_fin = set()
-            fin_india = fetch_stories(FINANCE_INDIA_FEEDS, 6, seen_fin)
-            fin_global = fetch_stories(FINANCE_GLOBAL_FEEDS, 9, seen_fin)
+            fin_india = fetch_stories(FINANCE_INDIA_FEEDS, 6, seen_fin, history_seen=history_seen)
+            fin_global = fetch_stories(FINANCE_GLOBAL_FEEDS, 9, seen_fin, history_seen=history_seen)
             if len(fin_india) >= 5 and len(fin_global) >= 8:
                 break
             time.sleep(10)
@@ -1370,8 +1423,8 @@ def main() -> None:
     if build_all or targets["auto_hindi"]:
         for _ in range(3):
             seen_dad = set()
-            dad_india = fetch_stories(AUTO_DEFENCE_INDIA_FEEDS, 6, seen_dad)
-            dad_global = fetch_stories(AUTO_DEFENCE_GLOBAL_FEEDS, 9, seen_dad)
+            dad_india = fetch_stories(AUTO_DEFENCE_INDIA_FEEDS, 6, seen_dad, history_seen=history_seen)
+            dad_global = fetch_stories(AUTO_DEFENCE_GLOBAL_FEEDS, 9, seen_dad, history_seen=history_seen)
             if len(dad_india) >= 5 and len(dad_global) >= 8:
                 break
             time.sleep(10)
@@ -1443,6 +1496,8 @@ def main() -> None:
         )
         send_email(recip, f"दैनिक ऑटो एवं रक्षा समाचार — {hindi_date_str}", dad_email_html, dad_interactive_path)
         logging.info("Sent Dad Hindi Auto & Defence edition to %s", recip)
+
+    save_sent_history(tech_india + tech_global + fin_india + fin_global + dad_india + dad_global)
 
 
 if __name__ == "__main__":
