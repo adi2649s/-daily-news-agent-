@@ -101,6 +101,8 @@ TECH_INDIA_FEEDS: List[Tuple[str, str, str]] = [
     ("Economic Times Tech", "https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms", "India Tech & AI"),
     ("ET Defence", "https://economictimes.indiatimes.com/news/defence/rssfeeds/46687796.cms", "India Defence"),
     ("Livemint Tech", "https://www.livemint.com/rss/technology", "India Tech"),
+    ("Business Standard Tech", "https://www.business-standard.com/rss/technology-108.rss", "India Tech"),
+    ("Financial Express Tech", "https://www.financialexpress.com/life/technology/feed/", "India Tech"),
     ("ET Gov Defence", "https://government.economictimes.indiatimes.com/rss/Defence", "India Defence"),
     ("Inc42", "https://inc42.com/feed/", "India Startups & AI"),
     ("Economic Times Science", "https://economictimes.indiatimes.com/news/science/rssfeeds/39872847.cms", "India Space & Engineering"),
@@ -108,6 +110,8 @@ TECH_INDIA_FEEDS: List[Tuple[str, str, str]] = [
 ]
 
 TECH_GLOBAL_FEEDS: List[Tuple[str, str, str]] = [
+    ("BBC Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml", "Global Tech"),
+    ("The Guardian Tech", "https://www.theguardian.com/uk/technology/rss", "Global Tech"),
     ("MIT Tech Review", "https://www.technologyreview.com/feed/", "Artificial Intelligence"),
     ("SpaceNews", "https://spacenews.com/feed/", "Global Defence & Aerospace"),
     ("TechCrunch", "https://techcrunch.com/feed/", "Global Tech"),
@@ -150,12 +154,21 @@ def clean_html_text(raw: str) -> str:
     return text
 
 
+def _is_valid_image_url(url: Optional[str]) -> bool:
+    if not url or not url.startswith("http"):
+        return False
+    lower = url.lower()
+    if any(bad in lower for bad in ("youtube.com/embed", "youtu.be/", "player.vimeo.com")):
+        return False
+    return True
+
+
 def extract_image_url(entry: Dict) -> Optional[str]:
     for key in ("media_content", "media_thumbnail"):
         media = entry.get(key)
         if isinstance(media, list) and media:
             url = media[0].get("url")
-            if url and url.startswith("http"):
+            if _is_valid_image_url(url):
                 return url
 
     for enc in entry.get("enclosures", []) or []:
