@@ -1,9 +1,6 @@
 name: Daily Global & India Newspaper Agent
 
 on:
-  schedule:
-    # 02:20 UTC = 07:50 AM IST daily (delivers ~8:00 AM IST)
-    - cron: "20 2 * * *"
   workflow_dispatch:
 
 jobs:
