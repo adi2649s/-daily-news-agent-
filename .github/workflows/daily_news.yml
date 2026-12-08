@@ -2,7 +2,7 @@ name: Daily Global & India Newspaper Agent
 
 on:
   schedule:
-    - cron: "22 8 * * *"
+    - cron: "45 8 * * *"
   workflow_dispatch:
 
 concurrency:
