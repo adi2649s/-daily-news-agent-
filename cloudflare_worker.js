@@ -38,6 +38,7 @@ async function dispatchNewspaperWorkflow(controller, env) {
       headers: {
         Authorization: `Bearer ${env.GITHUB_ACTIONS_TOKEN}`,
         Accept: "application/vnd.github+json",
+        "User-Agent": "daily-news-agent-cloudflare-worker",
         "X-GitHub-Api-Version": GITHUB_API_VERSION,
         "Content-Type": "application/json",
       },
