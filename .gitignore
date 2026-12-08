@@ -8,3 +8,4 @@ latest_invite_preview.html
 sent_history.json
 __pycache__/
 *.pyc
+.wrangler/
