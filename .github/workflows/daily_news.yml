@@ -2,12 +2,20 @@ name: Daily Global & India Newspaper Agent
 
 on:
   schedule:
-    - cron: "55 5 * * *"
+    - cron: "30 2 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: daily-newspaper-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   send-newspapers:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,7 +26,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
 
       - name: Restore sent story history
         uses: actions/cache@v4
@@ -36,3 +44,16 @@ jobs:
           FINANCE_RECIPIENT_EMAIL: jainmannika245@gmail.com
           DAD_RECIPIENT_EMAIL: tngdgm@gmail.com
         run: python news_agent.py
+
+      - name: Upload run logs and generated editions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newspaper-run-${{ github.run_id }}
+          path: |
+            logs/news_agent.log
+            latest_edition.html
+            latest_finance_edition.html
+            latest_dad_edition.html
+          if-no-files-found: warn
+          retention-days: 14

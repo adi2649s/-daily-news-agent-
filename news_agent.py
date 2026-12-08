@@ -1429,6 +1429,9 @@ def main() -> None:
     parser.add_argument("--only-email", default="", help="Dispatch only to a specific active subscriber email")
     args = parser.parse_args()
 
+    if not args.preview and (not SENDER_EMAIL or not GMAIL_APP_PASSWORD):
+        raise RuntimeError("GMAIL_SENDER_EMAIL and GMAIL_APP_PASSWORD must be set for email delivery")
+
     date_str = datetime.now().strftime("%A, %B %d, %Y")
     targets = load_active_subscribers(args.only_email)
     build_all = not args.only_email
@@ -1520,7 +1523,7 @@ def main() -> None:
         len(tech_india), len(tech_global), len(fin_india), len(fin_global), len(dad_india), len(dad_global),
     )
 
-    if args.preview or not GMAIL_APP_PASSWORD or not SENDER_EMAIL:
+    if args.preview:
         logging.info("Preview mode active (no emails sent).")
         return
 
