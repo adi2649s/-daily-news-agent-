@@ -2,14 +2,19 @@ from datetime import datetime
 from typing import Dict, List, Tuple
 
 AUTO_DEFENCE_INDIA_FEEDS: List[Tuple[str, str, str]] = [
-    ("ET Auto", "https://auto.economictimes.indiatimes.com/rss/topstories", "भारतीय ऑटो उद्योग"),
-    ("ET Auto PV", "https://auto.economictimes.indiatimes.com/rss/passenger-vehicle", "भारतीय ऑटो उद्योग"),
+    ("IDRW", "https://idrw.org/feed", "भारतीय रक्षा क्षेत्र"),
     ("ET Defence", "https://economictimes.indiatimes.com/news/defence/rssfeeds/46687796.cms", "भारतीय रक्षा क्षेत्र"),
+    ("RushLane", "https://www.rushlane.com/feed", "भारतीय ऑटो उद्योग"),
+    ("GaadiWaadi", "https://gaadiwaadi.com/feed/", "भारतीय ऑटो उद्योग"),
     ("ET Gov Defence", "https://government.economictimes.indiatimes.com/rss/Defence", "भारतीय रक्षा क्षेत्र"),
 ]
 
 AUTO_DEFENCE_GLOBAL_FEEDS: List[Tuple[str, str, str]] = [
     ("Motor1", "https://www.motor1.com/rss/news/all/", "वैश्विक ऑटोमोबाइल"),
+    ("InsideEVs", "https://insideevs.com/rss/news/all/", "वैश्विक ईवी व ऑटो"),
+    ("Breaking Defense", "https://breakingdefense.com/feed/", "वैश्विक रक्षा क्षेत्र"),
+    ("Defense News", "https://www.defensenews.com/arc/outboundfeeds/rss/", "वैश्विक रक्षा क्षेत्र"),
+    ("The War Zone", "https://www.twz.com/feed", "वैश्विक रक्षा व एयरोस्पेस"),
     ("Electrek", "https://electrek.co/feed/", "वैश्विक ईवी व ऑटो"),
     ("Car and Driver", "https://www.caranddriver.com/rss/all.xml/", "वैश्विक ऑटोमोबाइल"),
     ("Autoevolution", "https://www.autoevolution.com/rss/backend.xml", "वैश्विक ऑटोमोबाइल"),

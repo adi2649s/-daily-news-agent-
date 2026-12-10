@@ -99,53 +99,112 @@ GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "").strip(
 
 # --- EDITION 1: AI, TECH, SPACE, DEFENCE, BUSINESS & ENGINEERING (40% India = 6, 60% Global = 9) ---
 TECH_INDIA_FEEDS: List[Tuple[str, str, str]] = [
+    ("IDRW", "https://idrw.org/feed", "India Defence"),
     ("Economic Times Tech", "https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms", "India Tech & AI"),
     ("ET Defence", "https://economictimes.indiatimes.com/news/defence/rssfeeds/46687796.cms", "India Defence"),
-    ("Livemint Tech", "https://www.livemint.com/rss/technology", "India Tech"),
+    ("The Hindu Sci-Tech", "https://www.thehindu.com/sci-tech/technology/feeder/default.rss", "India Tech & Science"),
+    ("Indian Express Tech", "https://indianexpress.com/section/technology/feed/", "India Tech"),
     ("Business Standard Tech", "https://www.business-standard.com/rss/technology-108.rss", "India Tech"),
-    ("Financial Express Tech", "https://www.financialexpress.com/life/technology/feed/", "India Tech"),
-    ("ET Gov Defence", "https://government.economictimes.indiatimes.com/rss/Defence", "India Defence"),
     ("Inc42", "https://inc42.com/feed/", "India Startups & AI"),
-    ("Economic Times Science", "https://economictimes.indiatimes.com/news/science/rssfeeds/39872847.cms", "India Space & Engineering"),
-    ("Livemint Companies", "https://www.livemint.com/rss/companies", "India Business"),
+    ("Livemint Tech", "https://www.livemint.com/rss/technology", "India Tech"),
+    ("ET Gov Defence", "https://government.economictimes.indiatimes.com/rss/Defence", "India Defence"),
 ]
 
 TECH_GLOBAL_FEEDS: List[Tuple[str, str, str]] = [
+    ("NYT Technology", "https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml", "Global Tech & AI"),
     ("BBC Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml", "Global Tech"),
-    ("The Guardian Tech", "https://www.theguardian.com/uk/technology/rss", "Global Tech"),
-    ("MIT Tech Review", "https://www.technologyreview.com/feed/", "Artificial Intelligence"),
-    ("SpaceNews", "https://spacenews.com/feed/", "Global Defence & Aerospace"),
-    ("TechCrunch", "https://techcrunch.com/feed/", "Global Tech"),
+    ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index", "Global Tech & Space"),
+    ("Ars Technica AI", "https://arstechnica.com/ai/feed/", "Artificial Intelligence"),
+    ("Breaking Defense", "https://breakingdefense.com/feed/", "Global Defence"),
+    ("Defense News", "https://www.defensenews.com/arc/outboundfeeds/rss/", "Global Defence"),
+    ("The War Zone", "https://www.twz.com/feed", "Global Defence & Aerospace"),
+    ("NYT Science", "https://rss.nytimes.com/services/xml/rss/nyt/Science.xml", "Space & Science"),
+    ("Hacker News Top", "https://hnrss.org/frontpage", "Engineering & Tech"),
     ("The Verge AI", "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", "Artificial Intelligence"),
-    ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/technology-lab", "Global Tech"),
-    ("IEEE Spectrum", "https://spectrum.ieee.org/feeds/feed.rss", "Engineering"),
-    ("CNBC Business", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10001147", "Global Business"),
-    ("NASA", "https://www.nasa.gov/news-release/feed/", "Space & Aerospace"),
+    ("MIT Tech Review", "https://www.technologyreview.com/feed/", "Artificial Intelligence"),
+    ("SpaceNews", "https://spacenews.com/feed/", "Space & Aerospace"),
     ("Interesting Engineering", "https://interestingengineering.com/feed", "Engineering & Defence Tech"),
-    ("VentureBeat AI", "https://venturebeat.com/category/ai/feed/", "Artificial Intelligence"),
-    ("Wired", "https://www.wired.com/feed/rss", "Global Tech & Science"),
+    ("IEEE Spectrum", "https://spectrum.ieee.org/feeds/feed.rss", "Engineering"),
+    ("Quanta Magazine", "https://api.quantamagazine.org/feed/", "Science & AI"),
+    ("CNBC Business", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10001147", "Global Business"),
 ]
 
-# --- EDITION 2: FINANCE & BUSINESS (40% India = 10, 60% Global = 15) ---
+# --- EDITION 2: FINANCE & BUSINESS (40% India = 6, 60% Global = 9) ---
 FINANCE_INDIA_FEEDS: List[Tuple[str, str, str]] = [
+    ("The Hindu Business", "https://www.thehindu.com/business/feeder/default.rss", "India Business & Economy"),
     ("Economic Times Markets", "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms", "India Markets"),
-    ("Livemint Money", "https://www.livemint.com/rss/money", "India Finance"),
     ("Business Standard", "https://www.business-standard.com/rss/finance-103.rss", "India Banking & RBI"),
     ("Economic Times Economy", "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms", "India Economy"),
+    ("Indian Express Business", "https://indianexpress.com/section/business/feed/", "India Business"),
     ("Livemint Markets", "https://www.livemint.com/rss/markets", "India Equities"),
-    ("Financial Express Economy", "https://www.financialexpress.com/economy/feed/", "India Economy"),
-    ("Financial Express Market", "https://www.financialexpress.com/market/feed/", "India Markets"),
+    ("Livemint Companies", "https://www.livemint.com/rss/companies", "India Corporate"),
 ]
 
 FINANCE_GLOBAL_FEEDS: List[Tuple[str, str, str]] = [
+    ("Financial Times", "https://www.ft.com/rss/home", "Global Markets"),
+    ("FT Markets", "https://www.ft.com/markets?format=rss", "Global Markets"),
+    ("NYT Business", "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml", "Global Business"),
+    ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "Global Business"),
     ("CNBC Finance", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664", "Global Finance"),
     ("CNBC World", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100727362", "World Markets"),
-    ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "Global Business"),
-    ("Financial Times", "https://www.ft.com/rss/home", "Global Markets"),
     ("CNBC Economy", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258", "Macro & Central Banks"),
     ("CNBC Investing", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839069", "Global Investing"),
-    ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", "Wall Street & Markets"),
 ]
+
+SOURCE_AUTHORITY: Dict[str, float] = {
+    "NYT Technology": 14.0,
+    "NYT Business": 14.0,
+    "NYT Science": 12.0,
+    "Financial Times": 15.0,
+    "FT Markets": 14.0,
+    "BBC Technology": 13.0,
+    "BBC Business": 13.0,
+    "Ars Technica": 12.0,
+    "Ars Technica AI": 12.0,
+    "Hacker News Top": 11.0,
+    "Breaking Defense": 12.0,
+    "Defense News": 12.0,
+    "The War Zone": 11.0,
+    "MIT Tech Review": 11.0,
+    "SpaceNews": 10.0,
+    "The Verge AI": 10.0,
+    "IDRW": 13.0,
+    "Economic Times Tech": 12.0,
+    "ET Defence": 12.0,
+    "ET Markets": 12.0,
+    "ET Economy": 12.0,
+    "Economic Times Economy": 12.0,
+    "The Hindu Business": 12.0,
+    "The Hindu Sci-Tech": 12.0,
+    "Business Standard": 11.0,
+    "Business Standard Tech": 11.0,
+    "Indian Express Tech": 11.0,
+    "Indian Express Business": 11.0,
+    "Inc42": 11.0,
+    "Motor1": 12.0,
+    "InsideEVs": 11.0,
+    "RushLane": 11.0,
+    "GaadiWaadi": 10.0,
+}
+
+_LOW_SIGNAL_TITLE_RE = re.compile(
+    r"("
+    r"\bpromo\s*codes?\b|\bcoupon\b|\bdiscount\s*codes?\b|\bmembership\s+deals?\b|"
+    r"\bblack\s+friday\b|\bcyber\s+monday\b|\bbest\b.*\bdeals\b|\bgift\s+guide\b|"
+    r"\bcity\s+gold\s+prices?\b|\bgold\s+(price|rate)\s+today\b|\bsilver\s+rate\s+today\b|"
+    r"\bhow\s+to\s+add\b.*\bstickers\b|\bi['’]m\s+\d+,\s+inherited\b|"
+    r"\bhoroscope\b|\bwordle\b|\bcrossword\b|\bapod:\s+\d{4}\b|"
+    r"\bmattress\b|\bvacuum\s+cleaner\b|\bbest\s+buy\b.*\bsale\b"
+    r")",
+    re.IGNORECASE,
+)
+
+_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from", "has", "have",
+    "how", "in", "into", "is", "it", "its", "may", "more", "new", "not", "of", "on", "or",
+    "out", "over", "says", "said", "than", "that", "the", "their", "this", "to", "up",
+    "us", "was", "what", "when", "why", "will", "with", "after", "amid", "says", "over",
+}
 
 
 def clean_html_text(raw: str) -> str:
@@ -238,98 +297,164 @@ def _entry_timestamp(entry: Dict) -> float:
     return 0.0
 
 
+def _title_tokens(title: str) -> set:
+    words = re.findall(r"[a-z0-9]{3,}", (title or "").lower())
+    return {w for w in words if w not in _STOPWORDS}
+
+
+def _is_near_duplicate(tokens: set, seen_token_sets: List[set]) -> bool:
+    if len(tokens) < 3:
+        return False
+    for prev in seen_token_sets:
+        if not prev:
+            continue
+        overlap = len(tokens & prev)
+        smaller = min(len(tokens), len(prev))
+        if overlap >= 4 or (overlap >= 3 and smaller > 0 and overlap / smaller >= 0.48):
+            return True
+    return False
+
+
+def _fetch_single_feed(item: Tuple[str, str, str]) -> Tuple[str, str, List[Dict]]:
+    source_name, url, tag = item
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+                "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            raw = resp.read()
+        parsed = feedparser.parse(raw)
+        entries = sorted(parsed.entries or [], key=_entry_timestamp, reverse=True)[:15]
+        return source_name, tag, entries
+    except Exception as exc:
+        logging.warning("Failed to fetch %s: %s", source_name, exc)
+        return source_name, tag, []
+
+
 def fetch_stories(
     feeds: List[Tuple[str, str, str]],
     limit: int,
     seen_titles: set,
     history_seen: Optional[set] = None,
 ) -> List[Dict]:
-    stories: List[Dict] = []
     history_seen = history_seen or set()
     now_ts = time.time()
-    # Round-robin across feeds so we get diverse sources, sorted newest-first per feed
-    parsed_feeds = []
-    for source_name, url, tag in feeds:
-        try:
-            parsed = feedparser.parse(url)
-            if parsed.entries:
-                sorted_entries = sorted(parsed.entries, key=_entry_timestamp, reverse=True)
-                parsed_feeds.append((source_name, tag, sorted_entries))
-        except Exception as exc:
-            logging.warning("Failed to fetch %s: %s", source_name, exc)
 
-    def _collect(skip_history: bool, max_age_hours: Optional[int] = None) -> None:
-        idx = 0
-        cutoff_ts = (now_ts - max_age_hours * 3600) if max_age_hours is not None else None
-        while len(stories) < limit and parsed_feeds:
-            progressed = False
-            for source_name, tag, entries in parsed_feeds:
-                if len(stories) >= limit:
-                    break
-                if idx >= len(entries):
-                    continue
-                entry = entries[idx]
-                progressed = True
-                title = clean_html_text(entry.get("title") or "")
-                link = (entry.get("link") or "").strip()
-                if not title or not link:
-                    continue
-                title_key = title.lower()
-                if title_key in seen_titles:
-                    continue
-                if skip_history and (link in history_seen or title_key in history_seen):
-                    continue
-                ts = _entry_timestamp(entry)
-                if cutoff_ts is not None and ts > 0 and ts < cutoff_ts:
-                    continue
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        parsed_feeds = list(pool.map(_fetch_single_feed, feeds))
 
-                raw_summary = clean_html_text(entry.get("summary") or entry.get("description") or "")
-                content_val = ""
-                if isinstance(entry.get("content"), list) and entry["content"]:
-                    content_val = clean_html_text(entry["content"][0].get("value") or "")
-                full_text = content_val if len(content_val) > len(raw_summary) else raw_summary
-                full_summary = full_text[:1200] + ("..." if len(full_text) > 1200 else "")
+    candidates: List[Dict] = []
+    for source_name, tag, entries in parsed_feeds:
+        for entry in entries:
+            title = clean_html_text(entry.get("title") or "")
+            link = (entry.get("link") or "").strip()
+            if not title or not link or _LOW_SIGNAL_TITLE_RE.search(title):
+                continue
 
-                pub_struct = entry.get("published_parsed") or entry.get("updated_parsed")
-                if pub_struct:
-                    try:
-                        published = time.strftime("%b %d, %Y • %I:%M %p", pub_struct)
-                    except Exception:
-                        published = ""
-                else:
-                    published = clean_html_text(entry.get("published") or entry.get("updated") or "")[:32]
-                author = clean_html_text(entry.get("author") or "")[:60]
+            ts = _entry_timestamp(entry)
+            raw_summary = clean_html_text(entry.get("summary") or entry.get("description") or "")
+            if source_name == "Hacker News Top" and "Comments URL:" in raw_summary:
+                raw_summary = ""
+            content_val = ""
+            if isinstance(entry.get("content"), list) and entry["content"]:
+                content_val = clean_html_text(entry["content"][0].get("value") or "")
+            full_text = content_val if len(content_val) > len(raw_summary) else raw_summary
+            full_summary = full_text[:1200] + ("..." if len(full_text) > 1200 else "")
+            if not raw_summary:
+                raw_summary = title
 
-                seen_titles.add(title_key)
-                stories.append({
-                    "source": source_name,
-                    "tag": tag,
-                    "title": title,
-                    "link": link,
-                    "summary": raw_summary[:280] + ("..." if len(raw_summary) > 280 else ""),
-                    "full_summary": full_summary,
-                    "published": published,
-                    "author": author,
-                    "image": extract_image_url(entry),
-                    "_ts": ts,
-                })
-            if not progressed:
+            pub_struct = entry.get("published_parsed") or entry.get("updated_parsed")
+            if pub_struct:
+                try:
+                    published = time.strftime("%b %d, %Y • %I:%M %p", pub_struct)
+                except Exception:
+                    published = ""
+            else:
+                published = clean_html_text(entry.get("published") or entry.get("updated") or "")[:32]
+            author = clean_html_text(entry.get("author") or "")[:60]
+
+            img = extract_image_url(entry)
+            tokens = _title_tokens(title)
+            age_hours = max(0.0, (now_ts - ts) / 3600.0) if ts > 0 else 36.0
+            freshness = max(0.0, 48.0 - age_hours)
+            authority = SOURCE_AUTHORITY.get(source_name, 8.0)
+
+            candidates.append({
+                "source": source_name,
+                "tag": tag,
+                "title": title,
+                "link": link,
+                "summary": raw_summary[:280] + ("..." if len(raw_summary) > 280 else ""),
+                "full_summary": full_summary or title,
+                "published": published,
+                "author": author,
+                "image": img,
+                "_ts": ts,
+                "_age_hours": age_hours,
+                "_tokens": tokens,
+                "_base_score": freshness + authority + (3.0 if img else 0.0),
+            })
+
+    # Boost breaking headlines corroborated across multiple independent sources
+    for cand in candidates:
+        toks = cand["_tokens"]
+        corroborating_sources = {cand["source"]}
+        if len(toks) >= 3:
+            for other in candidates:
+                if other["source"] in corroborating_sources:
+                    continue
+                other_toks = other["_tokens"]
+                overlap = len(toks & other_toks)
+                smaller = min(len(toks), len(other_toks))
+                if overlap >= 3 and (smaller == 0 or overlap / smaller >= 0.45):
+                    corroborating_sources.add(other["source"])
+        extra_sources = min(3, len(corroborating_sources) - 1)
+        cand["_score"] = cand["_base_score"] + extra_sources * 14.0
+
+    candidates.sort(key=lambda c: (c["_score"], c["_ts"]), reverse=True)
+
+    stories: List[Dict] = []
+    seen_token_sets: List[set] = [_title_tokens(t) for t in seen_titles]
+    source_counts: Dict[str, int] = {}
+
+    def _collect(skip_history: bool, max_age_hours: Optional[int], max_per_source: int) -> None:
+        for cand in candidates:
+            if len(stories) >= limit:
                 break
-            idx += 1
+            title_key = cand["title"].lower()
+            if title_key in seen_titles:
+                continue
+            if skip_history and (cand["link"] in history_seen or title_key in history_seen):
+                continue
+            if max_age_hours is not None and cand["_ts"] > 0 and cand["_age_hours"] > max_age_hours:
+                continue
+            if source_counts.get(cand["source"], 0) >= max_per_source:
+                continue
+            if _is_near_duplicate(cand["_tokens"], seen_token_sets):
+                continue
 
-    # Pass 1: last 12h & unseen; Pass 2: 24h; Pass 3: 48h; Pass 4: older unseen; Pass 5: backfill
-    _collect(skip_history=True, max_age_hours=12)
+            seen_titles.add(title_key)
+            seen_token_sets.append(cand["_tokens"])
+            source_counts[cand["source"]] = source_counts.get(cand["source"], 0) + 1
+            stories.append(cand)
+
+    # Pass 1-4: fresh unseen stories with max 2 per outlet; Pass 5: relax outlet cap; Pass 6: backfill
+    for age_cap in (12, 24, 48, None):
+        if len(stories) < limit:
+            _collect(skip_history=True, max_age_hours=age_cap, max_per_source=2)
     if len(stories) < limit:
-        _collect(skip_history=True, max_age_hours=24)
+        _collect(skip_history=True, max_age_hours=None, max_per_source=5)
     if len(stories) < limit:
-        _collect(skip_history=True, max_age_hours=48)
-    if len(stories) < limit:
-        _collect(skip_history=True, max_age_hours=None)
-    if len(stories) < limit:
-        _collect(skip_history=False, max_age_hours=None)
-    stories.sort(key=lambda s: s.get("_ts", 0.0), reverse=True)
+        _collect(skip_history=False, max_age_hours=None, max_per_source=5)
+
+    stories.sort(key=lambda s: (s.get("_score", 0.0), s.get("_ts", 0.0)), reverse=True)
     for s in stories:
-        s.pop("_ts", None)
+        for k in ("_ts", "_age_hours", "_tokens", "_base_score", "_score"):
+            s.pop(k, None)
     return stories
 
 
