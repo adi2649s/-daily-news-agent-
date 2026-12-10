@@ -1,6 +1,9 @@
 name: Daily Global & India Newspaper Agent
 
 on:
+  schedule:
+    # 8:05 AM IST (02:35 UTC) built-in token-free daily fallback/schedule
+    - cron: "35 2 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -9,24 +12,83 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   send-newspapers:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Check whether today's IST edition was already delivered
+        id: guard
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+          from datetime import datetime, timedelta, timezone
+
+          ist = timezone(timedelta(hours=5, minutes=30))
+          today_ist = datetime.now(ist).date()
+          repo = os.environ["GITHUB_REPOSITORY"]
+          api_url = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+          url = f"{api_url}/repos/{repo}/actions/workflows/daily_news.yml/runs?per_page=15"
+
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "daily-news-agent-guard",
+              },
+          )
+          already_sent = False
+          try:
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+              current_id = str(os.environ["CURRENT_RUN_ID"])
+              for run in data.get("workflow_runs", []):
+                  if str(run.get("id")) == current_id:
+                      continue
+                  if run.get("head_branch") != "main":
+                      continue
+                  created_at = run.get("created_at") or ""
+                  if not created_at:
+                      continue
+                  dt_ist = datetime.fromisoformat(created_at.replace("Z", "+00:00")).astimezone(ist)
+                  if dt_ist.date() != today_ist:
+                      continue
+                  if run.get("conclusion") == "success" or run.get("status") == "in_progress":
+                      print(f"Skipping scheduled backup: run {run.get('id')} ({run.get('event')}) already {run.get('status')}/{run.get('conclusion')} today IST.")
+                      already_sent = True
+                      break
+          except Exception as exc:
+              print(f"Guard check warning (proceeding with delivery): {exc}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"already_sent={'true' if already_sent else 'false'}\n")
+          PY
+
       - name: Checkout repository
+        if: steps.guard.outputs.already_sent != 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: steps.guard.outputs.already_sent != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install dependencies
+        if: steps.guard.outputs.already_sent != 'true'
         run: python -m pip install --disable-pip-version-check -r requirements.txt
 
       - name: Restore sent story history
+        if: steps.guard.outputs.already_sent != 'true'
         uses: actions/cache@v4
         with:
           path: sent_history.json
@@ -35,6 +97,7 @@ jobs:
             sent-history-
 
       - name: Run newspaper agent
+        if: steps.guard.outputs.already_sent != 'true'
         env:
           GMAIL_SENDER_EMAIL: ${{ secrets.GMAIL_SENDER_EMAIL }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -44,7 +107,7 @@ jobs:
         run: python news_agent.py
 
       - name: Upload run logs and generated editions
-        if: always()
+        if: always() && steps.guard.outputs.already_sent != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: newspaper-run-${{ github.run_id }}
